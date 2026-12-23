@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1184" height="308" viewBox="-9 -9 1184 308" role="img" aria-label="MotoFlow"><title>MotoFlow</title>
+<g fill="none" stroke="#101114" stroke-width="44" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M22 181V125a48 48 0 0 1 96 0v56M118 125a48 48 0 0 1 96 0v56"/>
+  <circle cx="321" cy="131" r="53"/>
+  <path d="M434 55v90q0 38 38 38"/>
+  <path stroke-width="38" d="M411 77h61"/>
+  <circle cx="569" cy="131" r="53"/>
+  <path d="M678 181V67q0-46 46-45"/>
+  <path stroke-width="38" d="M656 77h63"/>
+  <path d="M772 22v159"/>
+  <circle cx="877" cy="131" r="53"/>
+  <path d="M968 79l40 102q2 5 5 0l43-96 43 96q3 5 5 0l40-102"/>
+  <path stroke="#FFDA32" stroke-width="38" d="M339 239Q445 306 551 239"/>
+</g>
+</svg>

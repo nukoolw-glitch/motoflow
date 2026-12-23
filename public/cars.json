@@ -1,0 +1,22 @@
+{
+  "dataset": "CarD Demo Inventory",
+  "version": "1.0",
+  "updated_at": "2026-11-20",
+  "is_demo": true,
+  "source_note": "Synthetic sample records for UI/UX and workflow testing only. One2car is a general market reference; no listings, prices, descriptions, or images were copied from One2car.",
+  "currency": "THB",
+  "vehicles": [
+    {"stock_id":"CF-001","brand":"Toyota","model":"Yaris Ativ","variant":"1.2 Premium","year":2023,"mileage_km":32400,"price_thb":469000,"color":"ขาว","body_type":"Sedan","fuel":"Petrol","transmission":"Automatic","status":"available","image_url":null,"is_demo":true},
+    {"stock_id":"CF-002","brand":"Honda","model":"Civic","variant":"1.5 Turbo RS","year":2020,"mileage_km":63500,"price_thb":709000,"color":"ดำ","body_type":"Sedan","fuel":"Petrol","transmission":"Automatic","status":"available","image_url":null,"is_demo":true},
+    {"stock_id":"CF-003","brand":"Toyota","model":"Corolla Altis","variant":"1.8 Sport","year":2021,"mileage_km":48200,"price_thb":569000,"color":"เทา","body_type":"Sedan","fuel":"Petrol","transmission":"Automatic","status":"available","image_url":null,"is_demo":true},
+    {"stock_id":"CF-004","brand":"Mazda","model":"Mazda2","variant":"1.3 S Leather","year":2021,"mileage_km":51800,"price_thb":399000,"color":"แดง","body_type":"Sedan","fuel":"Petrol","transmission":"Automatic","status":"reserved","image_url":null,"is_demo":true},
+    {"stock_id":"CF-005","brand":"Honda","model":"HR-V","variant":"e:HEV EL","year":2022,"mileage_km":46700,"price_thb":829000,"color":"ขาว","body_type":"SUV","fuel":"Hybrid","transmission":"Automatic","status":"available","image_url":null,"is_demo":true},
+    {"stock_id":"CF-006","brand":"Toyota","model":"Fortuner","variant":"2.4 V","year":2020,"mileage_km":92500,"price_thb":959000,"color":"ดำ","body_type":"SUV","fuel":"Diesel","transmission":"Automatic","status":"available","image_url":null,"is_demo":true},
+    {"stock_id":"CF-007","brand":"Isuzu","model":"D-Max","variant":"1.9 Hi-Lander","year":2022,"mileage_km":53100,"price_thb":659000,"color":"เทา","body_type":"Pickup","fuel":"Diesel","transmission":"Automatic","status":"available","image_url":null,"is_demo":true},
+    {"stock_id":"CF-008","brand":"BMW","model":"320d","variant":"M Sport","year":2021,"mileage_km":68900,"price_thb":1199000,"color":"น้ำเงิน","body_type":"Sedan","fuel":"Diesel","transmission":"Automatic","status":"reserved","image_url":null,"is_demo":true},
+    {"stock_id":"CF-009","brand":"Mercedes-Benz","model":"C220d","variant":"AMG Dynamic","year":2019,"mileage_km":78600,"price_thb":1079000,"color":"เงิน","body_type":"Sedan","fuel":"Diesel","transmission":"Automatic","status":"available","image_url":null,"is_demo":true},
+    {"stock_id":"CF-010","brand":"Mitsubishi","model":"Pajero Sport","variant":"2.4 GT Premium","year":2021,"mileage_km":82300,"price_thb":799000,"color":"ขาว","body_type":"SUV","fuel":"Diesel","transmission":"Automatic","status":"sold","image_url":null,"is_demo":true},
+    {"stock_id":"CF-011","brand":"Ford","model":"Ranger","variant":"2.0 Bi-Turbo Wildtrak","year":2021,"mileage_km":74500,"price_thb":749000,"color":"ส้ม","body_type":"Pickup","fuel":"Diesel","transmission":"Automatic","status":"available","image_url":null,"is_demo":true},
+    {"stock_id":"CF-012","brand":"Nissan","model":"Almera","variant":"1.0 Turbo VL","year":2022,"mileage_km":38100,"price_thb":419000,"color":"เทา","body_type":"Sedan","fuel":"Petrol","transmission":"Automatic","status":"sold","image_url":null,"is_demo":true}
+  ]
+}

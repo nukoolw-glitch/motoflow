@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="MotoFlow OTO"><title>MotoFlow OTO</title>
+<rect width="512" height="512" rx="116" fill="#FFDA32"/><g transform="translate(256 256) scale(0.96) translate(-445 -159)"><g fill="none" stroke="#101114" stroke-width="44" stroke-linejoin="round" stroke-linecap="round">
+
+  <circle cx="321" cy="131" r="53"/>
+  <path d="M434 55v90q0 38 38 38"/>
+  <path stroke-width="38" d="M411 77h61"/>
+  <circle cx="569" cy="131" r="53"/>
+
+  <path stroke="#101114" stroke-width="38" d="M339 239Q445 306 551 239"/>
+</g></g>
+</svg>

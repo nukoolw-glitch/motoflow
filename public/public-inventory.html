@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="th">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>คลังรถ | MotoFlow</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/app-icon-32.png?v=motoflow">
+<link rel="apple-touch-icon" href="/app-icon-192.png?v=motoflow">
+
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/style.css">
+<body class="portal public-catalogue-page">
+  <main class="public-catalogue-shell">
+    <header class="public-catalogue-top">
+      <div class="brand platform-brand"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">MotoFlow</span></div>
+      <div class="public-top-actions"><a class="quiet" id="storeLogin" href="#" target="_blank" rel="noopener"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/></svg><span>Login</span></a><div class="theme-switch" role="group" aria-label="ธีม"><button type="button" data-theme-choice="dark">Dark</button><button type="button" data-theme-choice="light">Light</button></div></div>
+    </header>
+    <section class="public-catalogue-heading">
+      <div><h1>รถในคลัง</h1></div>
+      <span id="carCount" class="public-car-count" aria-live="polite">— คัน</span>
+    </section>
+    <section class="public-catalogue-tools" aria-label="ค้นหาและกรองรถ">
+      <label><span>ค้นหารุ่นรถ</span><input id="carSearch" type="search" placeholder="Toyota Yaris, CF-001"></label>
+      <label><span>ค้นหาสีรถ</span><select id="carColorSearch"><option value="">ทุกสี</option></select></label>
+      <label class="public-status-filter"><span>สถานะ</span><select id="carStatus"><option value="">ทุกสถานะ</option><option value="available">พร้อมขาย</option><option value="reserved">จองแล้ว</option></select></label>
+      <label><span>เรียงตามราคา</span><select id="carPriceSort"><option value="">ไม่เรียงราคา</option><option value="low-to-high">ถูกไปแพง</option><option value="high-to-low">แพงไปถูก</option></select></label>
+    </section>
+    <p id="publicNotice" role="status" class="muted"></p>
+    <section id="publicCars" class="catalogue public-catalogue" aria-live="polite">กำลังโหลดรถ…</section>
+    <footer class="public-catalogue-footer">ข้อมูลและสถานะรถอัปเดตจากร้านโดยตรง</footer>
+  </main>
+  <script type="module" src="/public-inventory.js"></script>
+</body>
+</html>

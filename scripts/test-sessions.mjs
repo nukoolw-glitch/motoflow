@@ -1,0 +1,48 @@
+const changedPass=crypto.randomUUID(),resetPass=crypto.randomUUID().replaceAll('-','');
+import assert from 'node:assert/strict';
+import {readFileSync,readdirSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
+import {createHash} from 'node:crypto';
+import worker from '../worker.mjs';
+const sqlite=new DatabaseSync(':memory:');
+for(const f of readdirSync('drizzle').filter(f=>f.endsWith('.sql')).sort())sqlite.exec(readFileSync('drizzle/'+f,'utf8'));
+const DB={prepare(sql){const stmt=sqlite.prepare(sql);const bound=args=>({bind:(...v)=>bound(v),first:()=>stmt.get(...args),all:()=>({results:stmt.all(...args)}),run:()=>{if(stmt.columns().length){const results=stmt.all(...args);return {results,meta:{changes:sqlite.prepare('SELECT changes() n').get().n}};}return {meta:stmt.run(...args)};}});return bound([]);},batch(stmts){sqlite.exec('BEGIN');try{const r=stmts.map(s=>s.run());sqlite.exec('COMMIT');return r;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
+const hash=t=>createHash('sha256').update(t).digest('hex');
+const enc=new TextEncoder();
+async function verifier(password){const salt='test-salt',key=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveBits']);return salt+':'+Buffer.from(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-512',salt:enc.encode(salt),iterations:100000},key,256)).toString('hex');}
+const password=crypto.randomUUID();
+const legacy=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','');
+sqlite.exec("INSERT INTO stores(id,name) VALUES('test','Test')");
+sqlite.prepare("INSERT INTO salespeople(id,name,email,username,verifier,store_id,role,temporary,session,expires) VALUES('user','Test','test@example.com','tester',?,'test','sales',0,?,?)").run(await verifier(password),hash(legacy),Date.now()+3600000);
+const origin='https://test.invalid';
+const call=(path,token,body,headers={})=>worker.fetch(new Request(origin+path,{method:body?'POST':'GET',headers:{origin,'content-type':'application/json',...(token?{cookie:'__Host-carflow='+token}:{}),...headers},...(body?{body:JSON.stringify(body)}:{})}),{DB,SUPER_ADMIN_EMAIL:'owner@example.invalid',BUCKET:{list:()=>({objects:[]})}});
+const fromCookie=r=>r.headers.get('set-cookie')?.match(/__Host-carflow=([a-f0-9]{64})/)?.[1];
+async function login(pass=password){const r=await call('/api/login',null,{username:'tester',password:pass,storeId:'test'});assert.equal(r.status,200);return fromCookie(r);}
+const [a,b]=await Promise.all([login(),login()]);assert.notEqual(a,b);
+for(const t of [legacy,a,b])assert.equal((await call('/api/me',t)).status,200);
+assert.equal((await call('/api/logout',a,{})).status,200);
+assert.equal((await call('/api/me',a)).status,401);
+for(const t of [legacy,b])assert.equal((await call('/api/me',t)).status,200);
+// Active-session authorization inside a write must also accept the second device.
+const add=await call('/api/new-lead',b,{name:'Buyer',phone:'0891234567'});
+assert.equal(add.status,201);
+assert.equal(sqlite.prepare("SELECT count(*) n FROM crm_leads WHERE store_id='test'").get().n,1);
+const changed=await call('/api/password',b,{password:changedPass});assert.equal(changed.status,200);
+const c=fromCookie(changed);assert.ok(c);
+for(const t of [legacy,a,b])assert.equal((await call('/api/me',t)).status,401);
+assert.equal((await call('/api/me',c)).status,200);
+const d=await login(changedPass);assert.equal((await call('/api/me',c)).status,200);
+sqlite.prepare('UPDATE login_sessions SET expires=0 WHERE token=?').run(hash(d));assert.equal((await call('/api/me',d)).status,401);
+assert.equal((await call('/api/me',c)).status,200);
+sqlite.exec("UPDATE salespeople SET disabled=1 WHERE id='user'");assert.equal((await call('/api/me',c)).status,401);
+assert.equal(sqlite.prepare('SELECT count(*) n FROM login_sessions').get().n,0);
+sqlite.exec("UPDATE salespeople SET disabled=0,role='store_admin' WHERE id='user'");
+const e=await login(changedPass),f=await login(changedPass);
+const owner={'oai-authenticated-user-id':'owner','oai-authenticated-user-email':'owner@example.invalid'};
+assert.equal((await call('/api/store-admin-password',null,{storeId:'test',adminId:'user',password:resetPass},owner)).status,200);
+for(const t of [e,f])assert.equal((await call('/api/me',t)).status,401);
+const g=await login(resetPass),h=await login(resetPass);
+assert.equal((await (await call('/api/store-delete',null,{storeId:'test',confirmName:'Test'},owner)).json()).done,true);
+for(const t of [g,h])assert.equal((await call('/api/me',t)).status,401);
+assert.equal(sqlite.prepare('SELECT count(*) n FROM login_sessions').get().n,0);
+console.log('PASS: concurrent logins, legacy compatibility, per-device logout/expiry, password change rotates current and revokes others, account disable, superadmin reset and store deletion revoke all sessions.');

@@ -1,0 +1,6 @@
+CREATE TABLE crm_leads (
+  id TEXT PRIMARY KEY NOT NULL,
+  details TEXT NOT NULL,
+  revision INTEGER NOT NULL DEFAULT 1,
+  history TEXT NOT NULL DEFAULT '[]'
+);
