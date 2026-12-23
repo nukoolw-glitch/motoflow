@@ -658,7 +658,7 @@ form.addEventListener('submit', async event => {
     values.staffNote=values.staffNote||'';
     if(values.registration_year){const registrationYear=Number(values.registration_year);if(!Number.isInteger(registrationYear)||registrationYear<2443||registrationYear>2643){alert('กรุณากรอกปีที่จดเป็น พ.ศ. ระหว่าง 2443 ถึง 2643');return;}values.registration_year=registrationYear-543;}else delete values.registration_year;
     if ((!record || values.stock_id!==record.stock_id) && carBy(values.stock_id)) {alert('รหัสรถนี้มีอยู่แล้ว');return;}
-    if(values.brand==='อื่นๆ')values.brand=form.querySelector('#customBrand').value.trim()||'อื่นๆ';
+    if(values.brand==='อื่นๆ')values.brand=form.elements.customBrand.value.trim()||'อื่นๆ';
     for (const name of ['year','mileage_km','price_thb']) values[name] = Number(values[name].replace(/[,\s]/g,''));
   } else {
     values.id = record?.id || crypto.randomUUID();

@@ -1013,3 +1013,5 @@ dialog.deal-delete-dialog{width:min(430px,calc(100vw - 28px));overflow-wrap:anyw
 .deal-delete-dialog [role=alert]:empty,.deal-delete-dialog [hidden]{display:none}
 .deal-delete-dialog [role=alert]{color:#a3262d}
 :root[data-theme=dark] .deal-delete-dialog [role=alert]{color:#ffb8bc}
+
+#customBrandField[hidden]{display:none}
