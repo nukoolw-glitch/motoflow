@@ -79,14 +79,14 @@ async function purgePhotos(env,row) {
 async function archiveBatch(env){
   const db=env.DB;
   // Eligibility and the write lock are evaluated in one SQLite statement.
-  await db.prepare(`UPDATE inventory SET archived_at=CURRENT_TIMESTAMP,revision=revision+1 WHERE id IN (
+  await db.prepare(`UPDATE inventory SET archived_at=CURRENT_TIMESTAMP,trash_until=datetime('now','+'||(SELECT retention_days FROM stores WHERE id=inventory.store_id)||' days'),revision=revision+1 WHERE id IN (
     SELECT i.id FROM inventory i JOIN closed_sales s ON s.stock_id=i.id AND s.store_id=i.store_id
     WHERE EXISTS(SELECT 1 FROM stores WHERE id=i.store_id AND disabled=0) AND i.archived_at IS NULL AND json_extract(i.car,'$.status')='sold'
     AND max(unixepoch(s.created),coalesce(unixepoch(i.car_changed_at),CASE WHEN i.revision>2 THEN (SELECT unixepoch(started_at) FROM archive_runner WHERE id=1) ELSE 0 END),
       coalesce((SELECT max(unixepoch(changed_at)) FROM delivery_checks d WHERE d.stock_id=i.id AND d.store_id=i.store_id),0),
       coalesce((SELECT max(unixepoch(at)) FROM audit_log a WHERE a.store_id=i.store_id AND a.entity_type='car' AND a.entity_id=json_extract(i.car,'$.stock_id')),0)
     )<=unixepoch('now')-604800 LIMIT 8)`).run();
-  const rows=await db.prepare('SELECT id,store_id,car FROM inventory WHERE archived_at IS NOT NULL AND photos_purged=0 AND EXISTS(SELECT 1 FROM stores WHERE id=inventory.store_id AND disabled=0) ORDER BY archived_at,id LIMIT 8').all();
+  const rows=await db.prepare("SELECT id,store_id,car FROM inventory WHERE archived_at IS NOT NULL AND photos_purged=0 AND coalesce(trash_until,datetime(archived_at,'+30 days'))<=CURRENT_TIMESTAMP AND EXISTS(SELECT 1 FROM stores WHERE id=inventory.store_id AND disabled=0) ORDER BY archived_at,id LIMIT 8").all();
   let completed=0;
   for(const row of rows.results){
     try{
@@ -330,7 +330,8 @@ async function handle(req,env,ctx) {
     if(!await db.prepare('SELECT id FROM stores WHERE id=? AND disabled=0').bind(mediaStoreId).first())return new Response('Not found',{status:404});
     const mediaUrl='/media/'+key.split('/').map(encodeURIComponent).join('/');
     const privatePhoto=key.startsWith(`car-photos/${encodeURIComponent(mediaStoreId)}/~staff/`)||await db.prepare("SELECT 1 FROM inventory i,json_each(json_extract(i.car,'$.staffPhotos')) p WHERE i.store_id=? AND p.value=? LIMIT 1").bind(mediaStoreId,mediaUrl).first();
-    if(privatePhoto&&!superAdmin){
+    const archivedPhoto=key.startsWith('car-photos/') && await db.prepare("SELECT 1 FROM inventory i,json_each(i.car,'$.photos') p WHERE i.store_id=? AND i.archived_at IS NOT NULL AND p.value=? LIMIT 1").bind(mediaStoreId,mediaUrl).first();
+    if((privatePhoto||archivedPhoto)&&!superAdmin){
       const mediaSession=req.headers.get('cookie')?.match(/(?:^|;\s*)__Host-carflow=([a-f0-9]{64})(?:;|$)/)?.[1];
       const authorized=mediaSession&&await db.prepare('SELECT 1 FROM active_login_sessions a JOIN salespeople p ON p.id=a.user_id AND p.store_id=a.store_id WHERE a.token=? AND a.expires>? AND a.store_id=? AND p.disabled=0').bind(await digest(mediaSession),Date.now(),mediaStoreId).first();
       if(!authorized)return new Response('Not found',{status:404});
@@ -472,9 +473,9 @@ async function handle(req,env,ctx) {
     if(body.operation==='prepare'){
       const deleted=await db.prepare('SELECT phase FROM store_deletions WHERE store_id=?').bind(storeId).first();
       if(deleted)return json({error:'ร้านนี้มีประวัติการลบถาวร ไม่สามารถกู้ด้วยรหัสร้านเดิมได้'},409);
-      await db.prepare(`INSERT INTO stores(id,name,logo_url,header_text,created_at,disabled,logo_light_url,logo_dark_url,mobile_phone,line_url)
-        VALUES(?,?,?,?,?,0,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,logo_url=excluded.logo_url,header_text=excluded.header_text,created_at=excluded.created_at,disabled=0,logo_light_url=excluded.logo_light_url,logo_dark_url=excluded.logo_dark_url,mobile_phone=excluded.mobile_phone,line_url=excluded.line_url`)
-        .bind(storeId,store.name,store.logo_url||null,store.header_text||null,store.created_at||new Date().toISOString(),store.logo_light_url||null,store.logo_dark_url||null,store.mobile_phone||null,store.line_url||null).run();
+      await db.prepare(`INSERT INTO stores(id,name,logo_url,header_text,created_at,disabled,logo_light_url,logo_dark_url,mobile_phone,line_url,retention_days)
+        VALUES(?,?,?,?,?,0,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET retention_days=excluded.retention_days, name=excluded.name,logo_url=excluded.logo_url,header_text=excluded.header_text,created_at=excluded.created_at,disabled=0,logo_light_url=excluded.logo_light_url,logo_dark_url=excluded.logo_dark_url,mobile_phone=excluded.mobile_phone,line_url=excluded.line_url`)
+        .bind(storeId,store.name,store.logo_url||null,store.header_text||null,store.created_at||new Date().toISOString(),store.logo_light_url||null,store.logo_dark_url||null,store.mobile_phone||null,store.line_url||null,Number.isInteger(store.retention_days)&&store.retention_days>=1&&store.retention_days<=365?store.retention_days:30).run();
       const deletes=[
         db.prepare('DELETE FROM purge_file_manifest WHERE stock_id IN (SELECT id FROM inventory WHERE store_id=?)').bind(storeId),
         db.prepare("DELETE FROM login_limits WHERE id IN (SELECT 'name:'||username FROM salespeople WHERE store_id=? AND username IS NOT NULL)").bind(storeId),
@@ -485,7 +486,7 @@ async function handle(req,env,ctx) {
     }
     const allowed={
       salespeople:['id','store_id','role','name','email','username','verifier','temporary','disabled','successor'],
-      inventory:['id','car','booked_by','revision','action_by','store_id','booking','car_changed_at','archived_at','photos_purged','purge_finished_at','purge_file_count','purge_failed_at'],
+      inventory:['id','car','booked_by','revision','action_by','store_id','booking','car_changed_at','archived_at','photos_purged','purge_finished_at','purge_file_count','purge_failed_at','trash_until'],
       crm_leads:['id','details','revision','history','store_id'],
       closed_sales:['stock_id','lead_id','customer','asking','price','deposit','delivery','actor','created','store_id'],
       delivery_checks:['stock_id','item','owner','done','revision','changed_by','changed_at','store_id'],
@@ -777,7 +778,7 @@ async function handle(req,env,ctx) {
       ON CONFLICT DO NOTHING`;
     const sid=seller?.id||'';
     const saleStatement=db.prepare(statement).bind(price,deposit,delivery,seller?.name||'แอดมิน',storeId,saleLeadId,key,storeId,revision,leadRow?.revision||1,synthetic?1:0,admin?1:0,sid,seller?.session||'',storeId,sid);
-    const archiveStatement=db.prepare("UPDATE inventory SET archived_at=CURRENT_TIMESTAMP,revision=revision+1 WHERE id=? AND store_id=? AND archived_at IS NULL AND json_extract(car,'$.status')='sold' AND EXISTS(SELECT 1 FROM closed_sales WHERE stock_id=inventory.id AND store_id=inventory.store_id)").bind(key,storeId);
+    const archiveStatement=db.prepare("UPDATE inventory SET archived_at=CURRENT_TIMESTAMP,trash_until=datetime('now','+'||(SELECT retention_days FROM stores WHERE id=inventory.store_id)||' days'),revision=revision+1 WHERE id=? AND store_id=? AND archived_at IS NULL AND json_extract(car,'$.status')='sold' AND EXISTS(SELECT 1 FROM closed_sales WHERE stock_id=inventory.id AND store_id=inventory.store_id)").bind(key,storeId);
     const statements=synthetic?[db.prepare('INSERT INTO crm_leads(id,details,store_id) VALUES(?,?,?)').bind(saleLeadId,JSON.stringify(targetLead),storeId),saleStatement,archiveStatement]:[saleStatement,archiveStatement];
     const results=await db.batch(statements);
     const saleResult=results[synthetic?1:0];
@@ -785,11 +786,7 @@ async function handle(req,env,ctx) {
       if(synthetic)await recordAudit(db,auditActor(admin,seller),'created','lead',saleLeadId,'บันทึกลูกค้าทั่วไปจากการขายรถ '+id,null,{ขั้นตอน:'ปิดการขาย',ผู้ดูแลดีล:seller?.name||'แอดมิน',รถที่สนใจ:id});
       await recordAudit(db,auditActor(admin,seller),'closed','lead',saleLeadId,'ปิดการขายลูกค้า '+customer,{ขั้นตอน:stageLabels[targetLead.stage]||targetLead.stage},{ขั้นตอน:'ปิดการขาย'});
       await recordAudit(db,auditActor(admin,seller),'sold','car',id,'ขายรถ '+id+' ให้ลูกค้า '+customer,{สถานะรถ:statusLabels[car.status]||car.status},{สถานะรถ:'ขายแล้ว',คลัง:'นำออกอัตโนมัติ'});
-      const archivedRow=await db.prepare('SELECT id,store_id,car FROM inventory WHERE id=? AND store_id=? AND archived_at IS NOT NULL AND photos_purged=0').bind(key,storeId).first();
-      if(archivedRow){
-        const purge=async()=>{try{await purgePhotos(env,archivedRow);}catch{await db.prepare('UPDATE inventory SET purge_failed_at=CURRENT_TIMESTAMP WHERE id=? AND archived_at IS NOT NULL AND photos_purged=0').bind(key).run();}};
-        if(ctx?.waitUntil)ctx.waitUntil(purge());else await purge();
-      }
+
     }
     return json({},saleResult?.meta?.changes?201:409);
   }
@@ -899,6 +896,62 @@ async function handle(req,env,ctx) {
     const [changed]=await db.batch([remove,log]);
     return changed.meta.changes?json({ok:true,deletedDeal:snapshot}):json({error:'ดีลถูกแก้ไขแล้ว กรุณาตรวจสอบอีกครั้ง'},409);
   }
+  if(path==='/api/aging-summary'&&!post){
+    if(!admin)return json({},403);
+    const sold=await db.prepare(`SELECT avg(days) AS average,count(*) AS total FROM (
+      SELECT julianday(date(s.created,'+7 hours'))-julianday(json_extract(i.car,'$.receivedDay')) AS days
+      FROM closed_sales s JOIN inventory i ON i.id=s.stock_id AND i.store_id=s.store_id WHERE s.store_id=?
+    ) WHERE days>=0`).bind(storeId).first();
+    const prices=await db.prepare(`SELECT entity_id,at,json_extract(before_json,'$.ราคา') AS old,json_extract(after_json,'$.ราคา') AS price
+      FROM audit_log WHERE store_id=? AND entity_type='car' AND action='updated' AND json_valid(before_json) AND json_valid(after_json)
+      AND json_extract(before_json,'$.ราคา') IS NOT NULL AND json_extract(after_json,'$.ราคา') IS NOT NULL ORDER BY id DESC LIMIT 250`).bind(storeId).all();
+    return json({sold,prices:prices.results});
+  }
+  if(path==='/api/car-trash'){
+    if(!admin)return json({},403);
+    if(post){
+      if(!ownerAdmin)return json({},403);
+      if(!Number.isInteger(body.days)||body.days<1||body.days>365)return json({},400);
+      await db.prepare('UPDATE stores SET retention_days=? WHERE id=?').bind(body.days,storeId).run();
+      await recordAudit(db,auditActor(admin,seller),'updated','store',storeId,'กำหนดเวลาเก็บรูป '+body.days+' วัน');
+      return json({ok:true});
+    }
+    const settings=await db.prepare('SELECT retention_days FROM stores WHERE id=?').bind(storeId).first();
+    const rows=await db.prepare(`SELECT json_extract(i.car,'$.stock_id') stock,json_extract(i.car,'$.brand') brand,json_extract(i.car,'$.model') model,
+      i.revision,i.archived_at,i.action_by,s.price,s.actor,i.photos_purged,
+      coalesce(i.trash_until,datetime(i.archived_at,'+30 days')) deadline,
+      (i.photos_purged=0 AND i.purge_failed_at IS NULL AND coalesce(i.trash_until,datetime(i.archived_at,'+30 days'))>CURRENT_TIMESTAMP) recoverable
+      FROM inventory i LEFT JOIN closed_sales s ON s.stock_id=i.id AND s.store_id=i.store_id
+      WHERE i.store_id=? AND i.archived_at IS NOT NULL ORDER BY i.archived_at DESC`).bind(storeId).all();
+    return json({days:settings.retention_days,rows:rows.results});
+  }
+  if(path==='/api/car-restore' && post){
+    if(!admin)return json({},403);
+    const {id,revision,undoSale}=body;
+    if(typeof id!=='string'||!Number.isInteger(revision)||typeof undoSale!=='boolean')return json({},400);
+    if(undoSale&&!ownerAdmin)return json({},403);
+    const key=stockKey(storeId,id), marker=crypto.randomUUID();
+    // A unique marker confines every statement to the row claimed by this atomic batch.
+    const guard='EXISTS(SELECT 1 FROM inventory WHERE id=? AND store_id=? AND action_by=?)';
+    const guarded=(sql,...args)=>db.prepare(sql+' AND '+guard).bind(...args,key,storeId,marker);
+    const queries=[db.prepare(`UPDATE inventory SET action_by=? WHERE id=? AND store_id=? AND revision=?
+      AND archived_at IS NOT NULL AND photos_purged=0 AND purge_failed_at IS NULL
+      AND coalesce(trash_until,datetime(archived_at,'+30 days'))>CURRENT_TIMESTAMP
+      AND EXISTS(SELECT 1 FROM closed_sales WHERE stock_id=? AND store_id=?)=?`)
+      .bind(marker,key,storeId,revision,key,storeId,Number(undoSale))];
+    if(undoSale)queries.push(
+      guarded('DELETE FROM delivery_checks WHERE stock_id=? AND store_id=?',key,storeId),
+      guarded(`UPDATE crm_leads SET details=json_set(details,'$.stage','offer'),revision=revision+1
+        WHERE store_id=? AND id=(SELECT lead_id FROM closed_sales WHERE stock_id=? AND store_id=?) AND json_extract(details,'$.stage')='won'`,storeId,key,storeId),
+      guarded("DELETE FROM stock_activity WHERE stock_id=? AND store_id=? AND kind='sold'",key,storeId),
+      guarded('DELETE FROM closed_sales WHERE stock_id=? AND store_id=?',key,storeId));
+    queries.push(db.prepare(`UPDATE inventory SET archived_at=NULL,trash_until=NULL,revision=revision+1,action_by=?,booking=NULL,booked_by=NULL,
+      car=json_set(json_remove(car,'$.booking'),'$.status','available') WHERE id=? AND store_id=? AND action_by=?`).bind(seller.name,key,storeId,marker));
+    const result=await db.batch(queries);
+    if(!result[0].meta.changes)return json({error:'รายการเปลี่ยนแปลงหรือหมดเวลากู้คืนแล้ว'},409);
+    await recordAudit(db,auditActor(admin,seller),'restored','car',id,(undoSale?'ยกเลิกการขายและกู้คืนรถ ':'กู้คืนรถ ')+id);
+    return json({ok:true});
+  }
   if(path==='/api/car-delete' && post){
     if(!admin || !storeId)return json({},403);
     const {id,revision}=body;
@@ -907,7 +960,7 @@ async function handle(req,env,ctx) {
     const previousRow=await db.prepare("SELECT car FROM inventory WHERE id=? AND store_id=? AND revision=? AND archived_at IS NULL AND json_extract(car,'$.status')='available' AND booked_by IS NULL AND NOT EXISTS(SELECT 1 FROM closed_sales WHERE stock_id=inventory.id AND store_id=inventory.store_id)").bind(key,storeId,revision).first();
     if(!previousRow)return json({error:'ลบได้เฉพาะรถพร้อมขายที่ยังไม่ถูกจอง หรือรถอาจถูกแก้ไขแล้ว'},409);
     const previous=JSON.parse(previousRow.car);
-    const changed=await db.prepare("UPDATE inventory SET archived_at=CURRENT_TIMESTAMP,revision=revision+1,action_by=? WHERE id=? AND store_id=? AND revision=? AND archived_at IS NULL AND json_extract(car,'$.status')='available' AND booked_by IS NULL AND NOT EXISTS(SELECT 1 FROM closed_sales WHERE stock_id=inventory.id AND store_id=inventory.store_id)").bind(seller.name,key,storeId,revision).run();
+    const changed=await db.prepare("UPDATE inventory SET archived_at=CURRENT_TIMESTAMP,trash_until=datetime('now','+'||(SELECT retention_days FROM stores WHERE id=inventory.store_id)||' days'),revision=revision+1,action_by=? WHERE id=? AND store_id=? AND revision=? AND archived_at IS NULL AND json_extract(car,'$.status')='available' AND booked_by IS NULL AND NOT EXISTS(SELECT 1 FROM closed_sales WHERE stock_id=inventory.id AND store_id=inventory.store_id)").bind(seller.name,key,storeId,revision).run();
     if(!changed.meta.changes)return json({error:'รถถูกแก้ไขหรือจองจากที่อื่นแล้ว กรุณาโหลดข้อมูลใหม่'},409);
     await recordAudit(db,auditActor(admin,seller),'archived','car',id,'ลบรถออกจากคลัง '+id,{สถานะ:'พร้อมขาย',รถ:previous.brand+' '+previous.model},{สถานะ:'ซ่อนจากคลังและหน้าลูกค้า',ประวัติ:'เก็บไว้'});
     return json({ok:true});

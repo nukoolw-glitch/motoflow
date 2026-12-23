@@ -8,7 +8,7 @@ import {taskList,bindFollowups,historyList,today} from './tasks.js';
 import {catalogue,showCarDetails,carBenefitOptions,bookingExpiryLabel,vehicleColorOptions} from './catalogue.js';
 import {downloadStoreBackup} from './backup.js';
 import {carFormFields} from './car-form.js';
-const pages = {dashboard:'Dashboard',crm:'CRM',inventory:'คลังรถ',pipeline:'Sales Pipeline'};
+const pages = {dashboard:'Dashboard',crm:'CRM',inventory:'คลังรถ',aging:'อายุสต็อก',trash:'ถังขยะรถ',pipeline:'Sales Pipeline'};
 const stages = {new:'ลูกค้าใหม่',contact:'ติดต่อแล้ว',visit:'นัดดูรถ',offer:'เสนอราคา',won:'ปิดการขาย',lost:'ไม่สำเร็จ'};
 const statuses = {available:'พร้อมขาย',reserved:'จองแล้ว',sold:'ขายแล้ว'};
 const activityKinds = {call:'โทรศัพท์',chat:'แชต / LINE',visit:'นัดดูรถ',quote:'ส่งใบเสนอราคา',other:'อื่นๆ'};
@@ -294,9 +294,91 @@ function pipeline() {
       </button></article>`).join('')}</section>`;
   }).join('')}</div>`;
 }
+function stockDays(day,now){
+  if(!/^\d{4}-\d\d-\d\d$/.test(day)||day>now||!Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day)return null;
+  return (Date.parse(now)-Date.parse(day))/86400000;
+}
+function renderAging(){
+  const now=today(),groups=['0–30 วัน','31–60 วัน','61–90 วัน','เกิน 90 วัน','ไม่ทราบวันที่'];
+  const cars=data.cars.filter(c=>c.status!=='sold').map(c=>{
+    const days=stockDays(c.receivedDay,now);
+    return {...c,days,band:days===null?4:days<=30?0:days<=60?1:days<=90?2:3};
+  }).sort((a,b)=>(b.days??-1)-(a.days??-1));
+  const dated=cars.filter(c=>c.days!==null);
+  const avg=dated.length?Math.round(dated.reduce((s,c)=>s+c.days,0)/dated.length)+' วัน':'—';
+  const sum=list=>money(list.reduce((s,c)=>s+Number(c.price_thb||0),0));
+  view.innerHTML=`<header class="heading"><div><h1>อายุสต็อก</h1><p class="muted">นับจากวันที่รถเข้า ตามเวลาไทย · เฉลี่ย ${avg} จาก ${dated.length} คันที่ทราบวันที่</p></div></header>
+  <p class="muted" id="soldAverage"></p><div class="aging-bands">${['ทั้งหมด',...groups].map((name,i)=>{
+    const list=i?cars.filter(c=>c.band===i-1):cars;
+    return `<button class="panel" data-band="${i-1}" aria-pressed="${!i}">${name}<strong>${list.length} คัน</strong><small>${sum(list)}</small></button>`;
+  }).join('')}</div><p class="muted">มูลค่าตามราคาตั้งขาย รวมรถจองแล้ว · เลือกช่วงเวลาเพื่อกรอง</p>
+  <section class="panel"><input id="agingSearch" type="search" aria-label="ค้นหารถ" placeholder="ค้นหารหัสรถ ยี่ห้อ รุ่น"><div class="scroll" id="agingRows"></div></section>`;
+  let band=-1,prices=[];
+  const average=view.querySelector('#soldAverage');
+  leadApi('aging-summary').then(result=>{
+    if(!average.isConnected)return;
+    prices=result.prices;
+    average.textContent=result.sold.total?'ขายได้เฉลี่ยภายใน '+Math.round(result.sold.average)+' วัน จากรถที่ขายแล้ว '+result.sold.total+' คัน':'ยังไม่มีข้อมูลวันเข้าครบสำหรับคำนวณเวลาขาย';
+    draw();
+  }).catch(()=>average.textContent='โหลดเวลาขายและประวัติราคาไม่สำเร็จ');
+  function priceCell(c){
+    const history=prices.filter(p=>p.entity_id===c.stock_id);
+    return money(c.price_thb)+(history.length?'<details><summary>ประวัติราคา</summary>'+history.map(p=>esc(new Date(p.at).toLocaleDateString('th-TH',{timeZone:'Asia/Bangkok'}))+' · '+esc(p.old)+' → '+esc(p.price)).join('<br>')+'</details>':'');
+  }
+  const field=view.querySelector('#agingSearch');
+  function draw(){
+    const rows=cars.filter(c=>(band<0||c.band===band)&&[c.stock_id,c.brand,c.model].join(' ').toLowerCase().includes(field.value.trim().toLowerCase()));
+    view.querySelector('#agingRows').innerHTML=table(['รหัสรถ','รถ','สถานะ','วันที่เข้า','อายุสต็อก','ราคาขาย','ดีลที่พบ','คำแนะนำ'],rows.map(c=>[
+      esc(c.stock_id),esc(c.brand+' '+c.model),esc(statuses[c.status]||''),c.days===null?'—':esc(c.receivedDay),c.days===null?'—':c.days+' วัน',priceCell(c),String(data.leads.filter(l=>l.car===c.stock_id).length),['ปกติ','ติดตาม','เร่งทำการตลาด','พิจารณาปรับราคา','ตรวจสอบวันที่เข้า'][c.band]
+    ]));
+  }
+  field.oninput=draw;
+  view.querySelectorAll('[data-band]').forEach(btn=>btn.onclick=()=>{
+    band=Number(btn.dataset.band);
+    view.querySelectorAll('[data-band]').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));
+    draw();
+  });
+  draw();
+}
+async function renderTrash(){
+  view.innerHTML='<header class="heading"><h1>ถังขยะรถ</h1></header><section class="panel" id="trashList">กำลังโหลด…</section>';
+  const box=view.querySelector('#trashList');
+  const format=t=>new Date(t.replace(' ','T')+'Z').toLocaleString('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'short',timeStyle:'short'});
+  try{
+    const {rows,days}=await leadApi('car-trash');
+    box.innerHTML=`<p>เก็บรูป ${days} วันสำหรับรายการใหม่ เมื่อครบกำหนดจะกู้คืนไม่ได้และรูปจะถูกลบเมื่อรันงานเคลียร์รูป</p>
+      ${storeOwnerAdmin?'<form class="toolbar"><label>ระยะเวลาเก็บ (วัน) <input type="number" min="1" max="365" required value="'+days+'"></label><button class="primary">บันทึก</button></form>':''}
+      <div class="scroll">${table(['รถ','สาเหตุ','ผู้ดำเนินการ','วันที่นำออก','กำหนดลบรูป (ไทย)','จัดการ'],rows.map((r,i)=>{
+        const sold=r.price!=null;
+        const soon=Date.parse(r.deadline.replace(' ','T')+'Z')-Date.now()<=3*86400000;
+        return [esc(r.stock+' · '+r.brand+' '+r.model),sold?'ขายแล้ว '+money(r.price):'นำออกจากคลัง',esc(r.actor||r.action_by||'—'),format(r.archived_at),
+        r.photos_purged?'ลบรูปแล้ว':format(r.deadline)+(soon&&r.recoverable?' · ใกล้หมดเวลา':''),
+        !r.recoverable?'กู้คืนไม่ได้':sold&&!storeOwnerAdmin?'เฉพาะเจ้าของร้าน':`<button class="quiet" data-restore-car="${i}">${sold?'ยกเลิกการขาย':'กู้คืนรถ'}</button>`];
+      }))}</div>`;
+    const settings=box.querySelector('form');
+    if(settings)settings.onsubmit=async e=>{
+      e.preventDefault();
+      try{await leadApi('car-trash',{days:Number(settings.querySelector('input').value)});if(page==='trash')renderTrash();}
+      catch{alert('บันทึกระยะเวลาไม่สำเร็จ');}
+    };
+    box.querySelectorAll('[data-restore-car]').forEach(button=>button.onclick=async()=>{
+      const r=rows[button.dataset.restoreCar],undoSale=r.price!=null;
+      if(!confirm((undoSale?'ยกเลิกยอดขาย '+money(r.price)+' และล้างรายการส่งมอบกับการจองเดิม?\n':'')+'คืนรถ '+r.stock+' เป็นรถพร้อมขายและแสดงในหน้าลูกค้าอีกครั้ง?'))return;
+      button.disabled=true;
+      try{
+        await leadApi('car-restore',{id:r.stock,revision:r.revision,undoSale});
+        await Promise.all([loadLeads(),getCars().then(list=>data.cars=list)]);
+        render();
+      }catch{alert('กรุณารีเฟรชเพื่อตรวจสอบสถานะรถและระยะเวลากู้คืน');button.disabled=false;}
+    });
+  }catch{box.textContent='โหลดถังขยะไม่สำเร็จ กรุณารีเฟรช';}
+}
+
 function render() {
   document.querySelector('#crumb').textContent = pages[page];
   nav.innerHTML = Object.entries(pages).map(([id,label]) => `<button data-page="${id}" class="${page === id ? 'active' : ''}" ${page === id ? 'aria-current="page"' : ''}>${label}</button>`).join('');
+  if(page==='aging')return renderAging();
+  if(page==='trash')return renderTrash();
   if (page === 'team') { renderTeam(); return; }
   if (page === 'inbox') { renderInbox(); return; }
   if (page === 'cleanup') { renderCleanup(); return; }
@@ -306,7 +388,17 @@ function render() {
   const list = ['crm','inventory'].includes(page);
   view.innerHTML = `<header class="heading"><div><h1>${pages[page]}</h1><p class="muted">${labels[page]}</p></div>${page === 'dashboard' ? '' : `<div class="heading-actions">${page==='inventory'&&currentStoreId?`<a class="public-inventory-action" href="/s/${encodeURIComponent(currentStoreId)}/inventory" target="_blank" rel="noopener"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 3h7v7m0-7-10 10"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg><span>เปิดหน้ารวมรถสำหรับลูกค้า</span></a>`:''}<button class="primary" data-add>${page === 'inventory' ? 'เพิ่มรถ' : 'เพิ่มลูกค้า'}</button></div>`}</header>` +
     (list ? `<div class="toolbar${page==='inventory'?' inventory-toolbar':''}"><input type="search" id="search" aria-label="${page === 'inventory'?'ค้นหารุ่นรถ':'ค้นหา'}" placeholder="${page === 'inventory' ? 'ค้นหารหัสรถ ยี่ห้อ รุ่น…' : 'ค้นหาชื่อ เบอร์โทร รถ…'}" value="${esc(search)}">${page==='inventory'?`<select id="colorSearch" aria-label="ค้นหาสีรถ">${options({'':'ทุกสี',...vehicleColorOptions},colorSearch)}</select>`:''}<select id="filter" aria-label="กรองสถานะ">${options(page==='inventory'?{'':'รถในคลัง',available:'พร้อมขาย',reserved:'จองแล้ว',sold:'รถขายแล้ว'}:{'':'ทุกสถานะ',...customerStages},filter)}</select>${page==='inventory'?`<select id="priceSort" aria-label="เรียงตามราคา">${options({'':'ไม่เรียงราคา','low-to-high':'ถูกไปแพง','high-to-low':'แพงไปถูก'},priceSort)}</select>`:''}${page==='crm'?select('นัดติดตาม','followupFilter',{all:'ทุกนัด',today:'นัดวันนี้',overdue:'เกินนัด'},followupFilter)+exportControls()+'<button class="quiet" data-export-customers>ส่งออกรายชื่อ (CSV)</button>':''}</div><div id="results" class="${page === 'inventory' ? 'catalogue' : 'panel scroll'}">${records(page === 'inventory')}</div>` : page === 'dashboard' ? taskList(data.leads,data.cars,memberName)+'<section class="panel stats" id="stats"></section>'+dashboard()+bookingAlerts() : pipeline());
-  if(page==='dashboard')drawStats(document.querySelector('#stats'));
+  if(page==='dashboard'){
+    drawStats(document.querySelector('#stats'));
+    const notice=document.createElement('div');
+    view.querySelector('header').after(notice);
+    const now=today(),old=data.cars.filter(c=>c.status!=='sold'&&stockDays(c.receivedDay,now)>90);
+    if(old.length)notice.innerHTML='<p><a href="#aging">รถค้างเกิน 90 วัน '+old.length+' คัน · ตรวจอายุสต็อก</a></p>';
+    leadApi('car-trash').then(({rows})=>{
+      const near=rows.filter(r=>r.recoverable&&Date.parse(r.deadline.replace(' ','T')+'Z')-Date.now()<=259200000);
+      if(near.length)notice.insertAdjacentHTML('beforeend','<p><a href="#trash">รถ '+near.length+' คันจะหมดเวลากู้คืนภายใน 3 วัน · เปิดถังขยะ</a></p>');
+    }).catch(()=>{});
+  }
 }
 async function renderStoreSettings(){
   try{const response=await fetch('/api/store-settings');if(response.ok){const settings=await response.json();storeProfile={...storeProfile,...settings};}}catch{}
@@ -786,7 +878,7 @@ async function deleteInventoryCar(id,revision,button){
   const car=carBy(id);
   if(!car)return;
   const description=[car.brand,car.model,car.variant].filter(Boolean).join(' ');
-  if(!confirm(`ยืนยันลบรถ ${id} · ${description} ออกจากคลังหรือไม่?\n\nรถจะไม่แสดงในคลังและหน้าลูกค้า ประวัติและสถิติจะเก็บไว้ ส่วนรูปจะเข้าสู่กระบวนการลบ`))return;
+  if(!confirm(`ยืนยันลบรถ ${id} · ${description} ออกจากคลังหรือไม่?\n\nรถจะไม่แสดงในคลังและหน้าลูกค้า ประวัติและสถิติจะเก็บไว้ กู้คืนได้จากถังขยะรถก่อนครบกำหนดของร้าน`))return;
   button.disabled=true;
   try{
     const response=await fetch('/api/car-delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,revision})});

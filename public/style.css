@@ -1015,3 +1015,10 @@ dialog.deal-delete-dialog{width:min(430px,calc(100vw - 28px));overflow-wrap:anyw
 :root[data-theme=dark] .deal-delete-dialog [role=alert]{color:#ffb8bc}
 
 #customBrandField[hidden]{display:none}
+.aging-bands{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+.aging-bands button.panel{display:grid;text-align:left;gap:6px;padding:16px;color:inherit;border-top:4px solid var(--band,currentColor)}
+.aging-bands strong{font-size:1.4rem}
+.aging-bands small{font-size:.9rem}
+.aging-bands [aria-pressed=true]{outline:2px solid currentColor;outline-offset:2px}
+[data-band="0"]{--band:#24a875}[data-band="1"]{--band:#dcb325}[data-band="2"]{--band:#ec8230}[data-band="3"]{--band:#e34c55}
+#agingSearch{max-width:360px;margin-bottom:16px}

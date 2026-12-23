@@ -22,7 +22,7 @@ export function confirmCloseSale(car,leads,refresh){
   if(!car)return;
   const d=modal('ยืนยันปิดการขาย'),out=d.querySelector('.modal-content');
   d.querySelector('button.quiet').remove();
-  out.innerHTML=`<p>รหัสรถ <strong>${esc(car.stock_id)}</strong></p><p>รุ่นรถ <strong>${esc(car.brand+' '+car.model)}</strong></p><p>เมื่อยืนยัน รถจะออกจากคลังและเริ่มลบรูปอัตโนมัติ โดยประวัติการขายยังอยู่</p><div class="actions"><button class="quiet" type="button" data-cancel>ยกเลิก</button><button class="primary" type="button" data-confirm>ยืนยันการขาย</button></div>`;
+  out.innerHTML=`<p>รหัสรถ <strong>${esc(car.stock_id)}</strong></p><p>รุ่นรถ <strong>${esc(car.brand+' '+car.model)}</strong></p><p>เมื่อยืนยัน รถจะออกจากคลังและเก็บรูปในถังขยะตามกำหนดของร้าน โดยประวัติการขายยังอยู่</p><div class="actions"><button class="quiet" type="button" data-cancel>ยกเลิก</button><button class="primary" type="button" data-confirm>ยืนยันการขาย</button></div>`;
   out.querySelector('[data-cancel]').addEventListener('click',()=>d.close());
   out.querySelector('[data-confirm]').addEventListener('click',()=>{d.close();closeSale(car,leads,refresh);});
 }

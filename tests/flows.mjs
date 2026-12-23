@@ -141,3 +141,27 @@ await query('/api/disable-seller',again,{id:spare.id,to:''});
 await query('/api/logout',again,{});
 await query('/api/me',again,undefined,401);
 console.log('PASS disable and logout',paths.size,'paths');
+const manager=await login(creds);
+await query('/api/car-trash',manager,{days:0},400);
+await query('/api/car-trash',manager,{days:45});
+const trash=await get('/api/car-trash',manager);
+assert.equal(trash.days,45);
+assert.equal(trash.rows.length,2);
+assert.ok((await get('/api/aging-summary',manager)).sold.total===1);
+for(const row of trash.rows){
+ const args={id:row.stock,revision:row.revision,undoSale:row.price!=null};
+ assert.ok(row.recoverable);
+ await query('/api/car-restore',other.admin,args,409);
+ await query('/api/car-restore',manager,{...args,undoSale:!args.undoSale},409);
+ await query('/api/car-restore',manager,args);
+ await query('/api/car-restore',manager,args,409);
+}
+assert.equal((await get('/api/car-trash',manager)).rows.length,0);
+assert.equal((await get('/api/cars',manager)).length,3);
+assert.equal((await get('/api/analytics?range=all',manager)).summary.revenue,0);
+assert.equal((await get('/api/aging-summary',manager)).sold.total,0);
+const ageSource=readFileSync('public/app.js','utf8').split('function stockDays')[1].split('function renderAging')[0];
+const age=Function('return function stockDays'+ageSource)();
+for(const days of [0,30,31,60,61,90,91])assert.equal(age(new Date(Date.parse('2026-12-01')-days*86400000).toISOString().slice(0,10),'2026-12-01'),days);
+for(const input of [undefined,'','2026-02-30','2027-01-01'])assert.equal(age(input,'2026-12-01'),null);
+console.log('PASS trash, sale reversal, revenue, isolation, retention and aging');
