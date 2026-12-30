@@ -1,11 +1,14 @@
 import {readStoreBackup,restoreStoreBackup} from './backup.js';
 const root=document.querySelector('#stores'),msg=document.querySelector('#createMessage');
 const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+import {shortcuts} from './workspace.js';
+shortcuts([['dashboard','ภาพรวม','.super-top'],['add','สร้างร้าน','#createSection'],['store','รายชื่อร้าน','#storeDirectory'],['restore','กู้คืน','#restoreSection']]);
 let pendingRestore=null;
 async function api(path,body){const response=await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||'ทำรายการไม่สำเร็จ');return data;}
 let state={stores:[],admins:[]};
 
 function draw(){
+  document.querySelector('#storeTotals').textContent=`${state.stores.length} ร้าน · ผู้ดูแลร้าน ${state.admins.length} บัญชี`;
   root.innerHTML=state.stores.length?state.stores.map(store=>{
     const admins=state.admins.filter(admin=>admin.store_id===store.id);
     const base=`${location.origin}/s/${encodeURIComponent(store.id)}`;

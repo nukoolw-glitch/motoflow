@@ -8,6 +8,8 @@ import {taskList,bindFollowups,historyList,today} from './tasks.js';
 import {catalogue,showCarDetails,carBenefitOptions,bookingExpiryLabel,vehicleColorOptions} from './catalogue.js';
 import {downloadStoreBackup} from './backup.js';
 import {carFormFields} from './car-form.js';
+import {icon,shortcuts} from './workspace.js';
+shortcuts([['dashboard','ภาพรวม'],['crm','ลูกค้า'],['inventory','คลังรถ'],['pipeline','ดีล'],['more','เมนู']]);
 const pages = {dashboard:'Dashboard',crm:'CRM',inventory:'คลังรถ',aging:'อายุสต็อก',trash:'ถังขยะรถ',pipeline:'Sales Pipeline'};
 const stages = {new:'ลูกค้าใหม่',contact:'ติดต่อแล้ว',visit:'นัดดูรถ',offer:'เสนอราคา',won:'ปิดการขาย',lost:'ไม่สำเร็จ'};
 const statuses = {available:'พร้อมขาย',reserved:'จองแล้ว',sold:'ขายแล้ว'};
@@ -164,8 +166,8 @@ function dashboard() {
   const total = data.cars.reduce((sum,car)=>sum+(car.actual_price||0),0);
   const metrics = [['รถพร้อมขาย',countCars('available')],['รถจองแล้ว',countCars('reserved')],['ดีลที่กำลังติดตาม',active.length],['ยอดขายจริงที่ยืนยันแล้ว',money(total)]];
   const readyPercent = Math.round(100 * countCars('available') / (data.cars.length || 1));
-  return `<div class="overview-layout"><div class="overview-main"><div class="grid">${metrics.map(([label,value]) => `<div class="stat"><span class="muted">${label}</span><strong>${value}</strong></div>`).join('')}</div>
-  <div class="split"><div class="panel"><h2>ดีลตามขั้นตอน</h2>${Object.entries(stages).map(([id,label]) => `<div class="line"><span>${label}</span><b>${countStage(id)}</b></div><div class="meter"><i style="width:${100 * countStage(id) / (data.leads.length || 1)}%"></i></div>`).join('')}</div>
+  return `<div class="grid overview-metrics">${metrics.map(([label,value]) => `<div class="stat"><span class="muted">${label}</span><strong>${value}</strong></div>`).join('')}</div>
+  <div class="overview-layout"><div class="overview-main"><div class="split"><div class="panel"><h2>ดีลตามขั้นตอน</h2>${Object.entries(stages).map(([id,label]) => `<div class="line"><span>${label}</span><b>${countStage(id)}</b></div><div class="meter"><i style="width:${100 * countStage(id) / (data.leads.length || 1)}%"></i></div>`).join('')}</div>
   <div class="panel"><h2>ดีลที่กำลังติดตาม</h2><div class="scroll">${table(['ลูกค้า','รถที่สนใจ','ขั้นตอน','เซลส์ผู้ดูแลดีล'], active.slice(0,6).map(lead => [esc(lead.name),esc(carName(carBy(lead.car))),stageTag(lead.stage),esc(memberName(lead.assignee))]))}</div><p><button class="quiet" data-page="pipeline">เปิด Sales Pipeline</button></p></div></div></div><section class="panel stock-summary"><h2>สัดส่วนรถพร้อมขาย</h2><div class="stock-dial" style="--ready:${readyPercent}%"><div><strong>${readyPercent}%</strong><small>พร้อมขาย</small></div></div><dl>${Object.entries(statuses).map(([id,label]) => `<div><dt>${label}</dt><dd>${countCars(id)} คัน</dd></div>`).join('')}</dl><button class="quiet" data-page="inventory">เปิดคลังรถ</button></section></div>`;
 }
 function table(headers, rows, className='') {
@@ -376,7 +378,7 @@ async function renderTrash(){
 
 function render() {
   document.querySelector('#crumb').textContent = pages[page];
-  nav.innerHTML = Object.entries(pages).map(([id,label]) => `<button data-page="${id}" class="${page === id ? 'active' : ''}" ${page === id ? 'aria-current="page"' : ''}>${label}</button>`).join('');
+  nav.innerHTML = Object.entries(pages).map(([id,label]) => `<button data-page="${id}" class="${page === id ? 'active' : ''}" ${page === id ? 'aria-current="page"' : ''}>${['aging','trash'].includes(id)?icon(id):''}${label}</button>`).join('');
   if(page==='aging')return renderAging();
   if(page==='trash')return renderTrash();
   if (page === 'team') { renderTeam(); return; }
@@ -387,8 +389,13 @@ function render() {
   if (page === 'settings') { renderStoreSettings(); return; }
   const list = ['crm','inventory'].includes(page);
   view.innerHTML = `<header class="heading"><div><h1>${pages[page]}</h1><p class="muted">${labels[page]}</p></div>${page === 'dashboard' ? '' : `<div class="heading-actions">${page==='inventory'&&currentStoreId?`<a class="public-inventory-action" href="/s/${encodeURIComponent(currentStoreId)}/inventory" target="_blank" rel="noopener"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 3h7v7m0-7-10 10"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg><span>เปิดหน้ารวมรถสำหรับลูกค้า</span></a>`:''}<button class="primary" data-add>${page === 'inventory' ? 'เพิ่มรถ' : 'เพิ่มลูกค้า'}</button></div>`}</header>` +
-    (list ? `<div class="toolbar${page==='inventory'?' inventory-toolbar':''}"><input type="search" id="search" aria-label="${page === 'inventory'?'ค้นหารุ่นรถ':'ค้นหา'}" placeholder="${page === 'inventory' ? 'ค้นหารหัสรถ ยี่ห้อ รุ่น…' : 'ค้นหาชื่อ เบอร์โทร รถ…'}" value="${esc(search)}">${page==='inventory'?`<select id="colorSearch" aria-label="ค้นหาสีรถ">${options({'':'ทุกสี',...vehicleColorOptions},colorSearch)}</select>`:''}<select id="filter" aria-label="กรองสถานะ">${options(page==='inventory'?{'':'รถในคลัง',available:'พร้อมขาย',reserved:'จองแล้ว',sold:'รถขายแล้ว'}:{'':'ทุกสถานะ',...customerStages},filter)}</select>${page==='inventory'?`<select id="priceSort" aria-label="เรียงตามราคา">${options({'':'ไม่เรียงราคา','low-to-high':'ถูกไปแพง','high-to-low':'แพงไปถูก'},priceSort)}</select>`:''}${page==='crm'?select('นัดติดตาม','followupFilter',{all:'ทุกนัด',today:'นัดวันนี้',overdue:'เกินนัด'},followupFilter)+exportControls()+'<button class="quiet" data-export-customers>ส่งออกรายชื่อ (CSV)</button>':''}</div><div id="results" class="${page === 'inventory' ? 'catalogue' : 'panel scroll'}">${records(page === 'inventory')}</div>` : page === 'dashboard' ? taskList(data.leads,data.cars,memberName)+'<section class="panel stats" id="stats"></section>'+dashboard()+bookingAlerts() : pipeline());
+    (list ? `<div class="toolbar${page==='inventory'?' inventory-toolbar':''}"><input type="search" id="search" aria-label="${page === 'inventory'?'ค้นหารุ่นรถ':'ค้นหา'}" placeholder="${page === 'inventory' ? 'ค้นหารหัสรถ ยี่ห้อ รุ่น…' : 'ค้นหาชื่อ เบอร์โทร รถ…'}" value="${esc(search)}">${page==='inventory'?`<select id="colorSearch" aria-label="ค้นหาสีรถ">${options({'':'ทุกสี',...vehicleColorOptions},colorSearch)}</select>`:''}<select id="filter" aria-label="กรองสถานะ">${options(page==='inventory'?{'':'รถในคลัง',available:'พร้อมขาย',reserved:'จองแล้ว',sold:'รถขายแล้ว'}:{'':'ทุกสถานะ',...customerStages},filter)}</select>${page==='inventory'?`<select id="priceSort" aria-label="เรียงตามราคา">${options({'':'ไม่เรียงราคา','low-to-high':'ถูกไปแพง','high-to-low':'แพงไปถูก'},priceSort)}</select>`:''}${page==='crm'?select('นัดติดตาม','followupFilter',{all:'ทุกนัด',today:'นัดวันนี้',overdue:'เกินนัด'},followupFilter)+exportControls()+'<button class="quiet" data-export-customers>ส่งออกรายชื่อ (CSV)</button>':''}</div><div id="results" class="${page === 'inventory' ? 'catalogue' : 'panel scroll'}">${records(page === 'inventory')}</div>` : page === 'dashboard' ? dashboard()+taskList(data.leads,data.cars,memberName)+'<section class="panel stats" id="stats"></section>'+bookingAlerts() : pipeline());
   if(page==='dashboard'){
+    const banner=view.querySelector('.heading');
+    banner.classList.add('work-hero');
+    banner.innerHTML=`<div><h1>ภาพรวมการขาย</h1>
+      <p>${new Intl.DateTimeFormat('th-TH',{dateStyle:'full',timeZone:'Asia/Bangkok'}).format(new Date())}</p>
+      ${currentStoreId?`<a class="hero-link" href="/s/${encodeURIComponent(currentStoreId)}/inventory" target="_blank" rel="noopener">${icon('store')}เปิดหน้าร้าน</a>`:''}</div>`;
     drawStats(document.querySelector('#stats'));
     const notice=document.createElement('div');
     view.querySelector('header').after(notice);
@@ -887,6 +894,7 @@ async function deleteInventoryCar(id,revision,button){
   }catch{button.disabled=false;alert('เชื่อมต่อระบบไม่ได้ กรุณาลองอีกครั้ง');}
 }
 async function route() {
+  window.scrollTo(0,0);
   const hash = location.hash.slice(1);
   page = Object.hasOwn(pages, hash) ? hash : 'dashboard';
   search = ''; colorSearch = ''; filter = ''; followupFilter = 'all';

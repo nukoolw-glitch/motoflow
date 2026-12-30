@@ -3,6 +3,8 @@ import {confirmCloseSale,vehicleHistory} from './closing.js';
 import {taskList,bindFollowups,today,pageOf,pager} from './tasks.js';
 import {catalogue,showCarDetails,carBenefitOptions,vehicleColorOptions,carPhotoFilename} from './catalogue.js';
 import {carFormFields} from './car-form.js';
+import {icon,shortcuts} from './workspace.js';
+shortcuts([['dashboard','ภาพรวม','.portal-bar'],['crm','ลูกค้า','#salesTeam'],['inventory','คลังรถ','#salesStock'],['add','เพิ่มลูกค้า']]);
 const content=document.querySelector('#content'),notice=document.querySelector('#notice');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const formInput=(label,name,value='',type='text',extra='')=>`<label>${label}<input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
@@ -14,13 +16,32 @@ async function api(path,body){
   return response.json();
 }
 function credentials(first){
+  document.body.classList.add('sign-in');
   if(!first && window.self!==window.top){
-    content.innerHTML=`<h1>เข้าสู่ระบบ${currentBranding.storeName?' · '+esc(currentBranding.storeName):''}</h1><section class="panel login"><p>เปิดหน้าร้านในแท็บใหม่เพื่อเข้าสู่ระบบ</p><a class="primary" target="_blank" rel="noopener" href="${esc(location.origin+location.pathname)}">เปิดหน้าเข้าสู่ระบบร้าน</a></section>`;
+    content.innerHTML=`<section class="panel login"><h1>เข้าสู่ระบบ${currentBranding.storeName?' · '+esc(currentBranding.storeName):''}</h1><p>เปิดหน้าร้านในแท็บใหม่เพื่อเข้าสู่ระบบ</p><a class="primary" target="_blank" rel="noopener" href="${esc(location.origin+location.pathname)}">เปิดหน้าเข้าสู่ระบบร้าน</a></section>`;
     return;
   }
-  content.innerHTML=`<h1>${first?'เปลี่ยนรหัสผ่านชั่วคราว':`เข้าสู่ระบบทีมขาย${routeStoreId&&currentBranding.storeName?' · '+esc(currentBranding.storeName):''}`}</h1><form class="panel login" autocomplete="on"><label ${first?'hidden':''}>Username<input name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" ${first?'disabled':'required'}></label><label>${first?'รหัสผ่านใหม่ (12–128 ตัวอักษร)':'Password'}<input type="password" name="password" autocomplete="${first?'new-password':'current-password'}" minlength="${first?12:8}" maxlength="128" required></label><button class="primary">${first?'บันทึกรหัสผ่านใหม่':'เข้าสู่ระบบ'}</button></form>${first||routeStoreId?'':'<a href="/signin-with-chatgpt?return_to=%2F" target="_top">เข้าสู่ระบบสำหรับแอดมิน</a>'}`;
+  content.innerHTML=`<form class="panel login" autocomplete="on">
+    <h1>${first?'เปลี่ยนรหัสผ่านชั่วคราว':'เข้าสู่ระบบทีมขาย'}</h1>
+    <label ${first?'hidden':''}>ชื่อผู้ใช้
+      <span class="login-input">${icon('user')}<input name="username" placeholder="Username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" ${first?'disabled':'required'}></span>
+    </label>
+    <label>${first?'รหัสผ่านใหม่ (12–128 ตัวอักษร)':'รหัสผ่าน'}
+      <span class="login-input">${icon('lock')}<input name="password" placeholder="${first?'ตั้งรหัสผ่านใหม่':'Password'}" type="password" autocomplete="${first?'new-password':'current-password'}" minlength="${first?12:8}" maxlength="128" required>
+      <button type="button" id="togglePassword" aria-label="แสดงรหัสผ่าน">${icon('eye')}</button></span>
+    </label>
+    <button type="submit" class="primary">${first?'บันทึกรหัสผ่านใหม่':'เข้าสู่ระบบ'}</button>
+    ${first?'':routeStoreId?`<a class="admin-login" href="/s/${encodeURIComponent(routeStoreId)}/inventory">${icon('inventory')}ดูรถในร้าน</a>`:`<a class="admin-login" href="/signin-with-chatgpt?return_to=%2F" target="_top">${icon('user')}เข้าสู่ระบบสำหรับแอดมิน</a>`}
+  </form>`;
+  const toggle=content.querySelector('#togglePassword'),password=content.querySelector('[name=password]');
+  toggle.onclick=()=>{
+    const show=password.type==='password';
+    password.type=show?'text':'password';
+    toggle.innerHTML=icon(show?'hidden':'eye');
+    toggle.setAttribute('aria-label',show?'ซ่อนรหัสผ่าน':'แสดงรหัสผ่าน');
+  };
   content.querySelector('form').onsubmit=async e=>{
-    e.preventDefault();const form=e.currentTarget,button=form.querySelector('button');button.disabled=true;notice.textContent='';
+    e.preventDefault();const form=e.currentTarget,button=form.querySelector('[type=submit]');button.disabled=true;notice.textContent='';
     try{await api(first?'password':'login',{...Object.fromEntries(new FormData(form)),storeId:routeStoreId||undefined});await start();}
     catch(error){notice.textContent=error.status===429?'ลองใหม่อีกครั้งใน 15 นาที':first?'ตั้งรหัสผ่านใหม่ที่ต่างจากรหัสเดิม':'เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบ Username และ Password';}
     finally{button.disabled=false;}
@@ -63,8 +84,9 @@ async function inventory(){
     const car=cars.find(c=>c.stock_id===d.car);
     return `<tr><td>${esc(d.name)}</td><td>${car?esc(car.brand+' '+car.model):'—'}</td><td>${esc(d.owner||'ยังไม่มอบหมาย')}</td><td>${status}</td></tr>`;
   }
-  const team=`<section class="panel"><h2>สถานะลูกค้าของทีม</h2><div class="toolbar"><input id="teamQuery" type="search" aria-label="ค้นหาลูกค้าหรือรุ่นรถ" placeholder="ค้นหาชื่อลูกค้าหรือรุ่นรถ"><select id="teamScope" aria-label="ผู้ดูแลลูกค้า"><option value="all">ทั้งทีม</option><option value="mine">ของฉัน</option></select></div><div id="teamResults" class="scroll"></div></section>`;
-  content.innerHTML=`<header class="heading"><div><h1>พื้นที่ทำงานเซลส์</h1></div><button class="quiet" id="logout">ออกจากระบบ</button></header><button class="primary" id="newLead">ลูกค้าใหม่</button>${taskList(leads,cars)}${team}<div class="heading-actions"><h2>คลังรถ</h2><button class="primary" id="newCar">เพิ่มรถ</button><button class="quiet" id="reload">อัปเดตสถานะ</button></div><div class="toolbar car-category-tabs"><button class="primary" type="button" data-portal-category="inventory" aria-pressed="true">รถในคลัง</button><button class="quiet" type="button" data-portal-category="sold" aria-pressed="false">รถขายแล้ว</button></div><section id="portalInventoryCars" class="catalogue">${catalogue(cars.filter(car=>car.status!=='sold'),false,false,true)}</section><section id="portalSoldCars" class="catalogue" hidden>${catalogue(cars.filter(car=>car.status==='sold'),false,false,true)}</section>`;
+  document.body.classList.remove('sign-in');
+  const team=`<section class="panel" id="salesTeam"><h2>สถานะลูกค้าของทีม</h2><div class="toolbar"><input id="teamQuery" type="search" aria-label="ค้นหาลูกค้าหรือรุ่นรถ" placeholder="ค้นหาชื่อลูกค้าหรือรุ่นรถ"><select id="teamScope" aria-label="ผู้ดูแลลูกค้า"><option value="all">ทั้งทีม</option><option value="mine">ของฉัน</option></select></div><div id="teamResults" class="scroll"></div></section>`;
+  content.innerHTML=`<header class="heading work-hero"><div><h1>พื้นที่ทำงานเซลส์</h1><p>พร้อมขาย ${cars.filter(c=>c.status==='available').length} คัน · จองแล้ว ${cars.filter(c=>c.status==='reserved').length} คัน</p><button class="hero-link" id="newLead">เพิ่มลูกค้า</button></div><button class="quiet" id="logout">ออกจากระบบ</button></header>${taskList(leads,cars)}${team}<div id="salesStock" class="heading-actions"><h2>คลังรถ</h2><button class="primary" id="newCar">เพิ่มรถ</button><button class="quiet" id="reload">อัปเดตสถานะ</button></div><div class="toolbar car-category-tabs"><button class="primary" type="button" data-portal-category="inventory" aria-pressed="true">รถในคลัง</button><button class="quiet" type="button" data-portal-category="sold" aria-pressed="false">รถขายแล้ว</button></div><section id="portalInventoryCars" class="catalogue">${catalogue(cars.filter(car=>car.status!=='sold'),false,false,true)}</section><section id="portalSoldCars" class="catalogue" hidden>${catalogue(cars.filter(car=>car.status==='sold'),false,false,true)}</section>`;
   const query=content.querySelector('#teamQuery'),scope=content.querySelector('#teamScope'),results=content.querySelector('#teamResults');
   query.value=teamFilter.query;
   scope.value=teamFilter.scope;

@@ -61,6 +61,11 @@ console.log('PASS identity, roles, store boundaries, admin lifecycle, access con
 for(const [path,actor,file] of [['/',owner,'super'],['/',admin,'index'],['/',sales,'portal'],['/',{},'portal'],['/s/'+storeId+'/inventory',{},'public-inventory']])
  assert.equal(await (await query(path,actor)).text(),readFileSync('public/'+file+'.html','utf8'));
 for(const path of ['app.js','portal.js','super.js','super.css','style.css','fonts/noto-sans-thai.woff2','public-inventory.js','app-icon-32.png','cars.json','stats.js'])await query('/'+path,admin);
+for(const [file,type] of [['workspace.css','text/css'],['workspace.js','text/javascript']]){
+ const asset=await query('/'+file,{});
+ assert.equal(asset.headers.get('content-type').split(';')[0],type);
+ assert.equal(await asset.text(),readFileSync('public/'+file,'utf8'));
+}
 const showroomCss=await query('/showroom.css',{});
 assert.match(showroomCss.headers.get('content-type'),/^text\/css/);
 assert.match(await showroomCss.text(),/url\(\/showroom.webp\)/);
