@@ -65,7 +65,7 @@ h1{font-size:clamp(2.35rem,4.2vw,3.65rem);line-height:1.26;letter-spacing:-.04em
 .types button[aria-pressed=true]{background:#191c21;color:white;box-shadow:0 6px 14px #1e293b20}
 [data-theme=dark] .types button[aria-pressed=true]{background:var(--gold);color:#17191f}
 [data-theme=light] .types [aria-pressed=true] svg{color:var(--gold)}
-.types svg.profile{width:58px;height:32px;stroke-width:1.95}
+.types svg.profile{width:58px;height:32px;stroke-width:2.05}
 #results{scroll-margin-top:16px}
 .tools,.price{justify-content:space-between;gap:10px}
 .tools{margin:16px 0 20px;flex-wrap:wrap}
@@ -166,7 +166,7 @@ summary::-webkit-details-marker{display:none}
 @media(max-width:1020px){
   .car-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
   .types button{gap:8px;min-height:64px;padding:0 14px}
-  .types svg.profile{width:46px}
+  .types svg.profile{width:46px;stroke-width:2.25}
   .layout{grid-template-columns:1fr 1fr;gap:18px}
   dl{grid-template-columns:repeat(2,minmax(0,1fr))}
   .finance-terms{grid-template-columns:1fr}

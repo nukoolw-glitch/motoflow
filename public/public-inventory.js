@@ -31,14 +31,23 @@ const icons={
 const icon=name=>`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[name]}"/></svg>`;
 document.querySelectorAll('[data-icon]').forEach(el=>el.outerHTML=icon(el.dataset.icon));
 const types={Sedan:'เก๋ง 4 ประตู',Pickup:'กระบะ',Hatchback:'แฮตช์แบ็ก',SUV:'SUV','2door':'เก๋ง 2 ประตู',Van:'รถตู้',Minivan:'มินิแวน',Compact:'รถเล็ก',Convertible:'เปิดประทุน',Other:'อื่นๆ'};
+// Side profiles share a baseline. Shorter bodies have a shorter wheelbase.
+const profiles={
+  Sedan:[63,'M10 29H5Q3 29 3 27V22Q3 19 7 18L22 15L32 8Q35 6 40 6H48Q52 6 55 8L65 15L75 16Q77 16 77 19V27Q77 29 75 29H70 M27 16H58 M43 6V16 M47 21H50'],
+  Pickup:[63,'M10 29H4Q2 29 2 27V23L4 22V16L19 13L25 5Q26 4 29 4H41V14H77V27Q77 29 75 29H70 M26 14H36 M34 19H37 M41 14V23'],
+  Hatchback:[59,'M10 29H5Q3 29 3 26Q3 20 8 18L20 15Q27 8 34 6Q37 5 43 5H58Q61 5 63 8L71 17V26Q71 29 68 29H66 M27 16H64 M44 5V16 M48 21H51'],
+  SUV:[63,'M10 29H5Q3 29 3 27V17Q3 15 6 15L22 13L31 4Q32 3 36 3H65Q68 3 69 6L75 15V23L77 24V28Q77 29 75 29H70 M27 14H68 M44 3V14 M58 3V14 M48 19H51'],
+  '2door':[63,'M10 29H5Q3 29 3 26V23Q3 19 10 18L25 16Q33 8 44 8Q54 8 67 16H76L77 23L75 29H70 M31 17H52L57 14 M47 22H50'],
+  Van:[63,'M10 29H5Q3 29 3 27V17L14 4Q15 3 18 3H73Q77 3 77 7V27Q77 29 75 29H70 M9 17H69 M28 3V17 M42 9V12 M59 9V12 M32 22H35'],
+  Minivan:[63,'M10 29H5Q3 29 3 27V21Q3 18 7 17L16 15L28 5Q30 3 35 3H66Q71 3 72 8L76 24V27Q76 29 74 29H70 M22 16H67 M40 3V16 M55 3V16 M44 21H47'],
+  Compact:[55,'M10 29H6Q3 29 3 26Q3 18 14 16L22 8Q26 4 32 4H44Q53 4 58 11L66 21V27Q66 29 62 29 M21 16H55 M38 4V16 M32 21H35'],
+  Convertible:[63,'M10 29H5Q3 29 3 27V22Q3 19 10 18L23 16L31 7 M23 16H72Q76 16 76 20V27Q76 29 74 29H70 M39 16L42 10 M54 16L57 10 M44 21H47'],
+  Other:[63,'M10 29H5Q3 29 3 27V21Q3 18 7 17L21 14Q30 6 41 6H48Q54 6 59 11L64 15L73 17Q77 18 77 22V27Q77 29 74 29H70 M28 16H56 M44 21H47']
+};
 function silhouette(type){
-  const top=({
-    Pickup:'M3 15 13 13 20 6h14l2 7h18v7M18 13l4-5h9v5zM27 8v5M36 13v7',
-    SUV:'M3 15 13 12 20 5h27l6 8v7M17 12l5-5h22l4 5zM28 7v5m11-5v5',
-    Hatchback:'M4 15 14 12 21 6h19l11 7 2 7M18 12l5-4h15l6 4zM29 8v4',
-    Van:'M3 15 13 4h36l4 16M10 12l6-6h30v6zM20 6v6m13-6v6',
-  })[type]||'M3 15 14 13 23 7q7-2 13 0l10 6 7 1v6M20 13l5-4q6-2 10 0l6 4zM30 9v4';
-  return `<svg class="profile" aria-hidden="true" viewBox="0 0 56 28"><path d="${top} M3 15l-1 5h7m8 0h22m8 0h6M17 20a4 4 0 1 1-8 0 4 4 0 1 1 8 0M47 20a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/></svg>`;
+  const [rear,body]=profiles[type]||profiles.Other;
+  const wheels=[17,rear].map(x=>`<circle cx="${x}" cy="29" r="7"/><circle cx="${x}" cy="29" r="1.65" fill="currentColor" stroke="none"/>`).join('');
+  return `<svg class="profile" aria-hidden="true" viewBox="0 0 80 40"><g transform="translate(${(63-rear)/2} 0)"><path d="${body} M24 29H${rear-7}"/>${wheels}</g></svg>`;
 }
 const key='motoflow:favorites:'+storeId;
 let favorites=new Set(), savedOnly=false, bodyType='';
