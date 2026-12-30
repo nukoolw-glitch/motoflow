@@ -274,6 +274,7 @@ async function handle(req,env,ctx) {
   const db=env.DB;
   if(path==='/api/maintenance/sold-cars')return runMaintenance(req,env);
   if(!post && ['/pwa.js','/notifications.js'].includes(path))return asset(path);
+  if(!post && path==='/showroom.webp')return new Response(Uint8Array.from(atob(assets[path][1]),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/webp','Cache-Control':'public, max-age=86400'}});
   if(!post && /^\/app-icon-(32|192|512)\.png$/.test(path))return new Response(Uint8Array.from(atob(assets[path][1]),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/png','Cache-Control':'public, max-age=86400'}});
   const pwaRoute=path.match(/^\/s\/([^/]+)\/(manifest.webmanifest|push-worker.js)$/);
   if(!post&&pwaRoute){
@@ -394,7 +395,7 @@ async function handle(req,env,ctx) {
     const bytes=Uint8Array.from(atob(assets[path][1]),char=>char.charCodeAt(0));
     return new Response(bytes,{headers:{'Content-Type':'font/woff2','Cache-Control':'public, max-age=86400'}});
   }
-  if (path==='/tasks.js' || path==='/delivery.js' || path==='/closing.js' || path==='/analytics.js' || path==='/catalogue.js' || path==='/car-form.js' || path==='/backup.js' || path==='/public-inventory.js' || path==='/style.css' || path==='/theme.js' || path==='/portal.js' || path==='/super.js' || path==='/super.css') return asset(path);
+  if (path==='/tasks.js' || path==='/delivery.js' || path==='/closing.js' || path==='/analytics.js' || path==='/catalogue.js' || path==='/car-form.js' || path==='/backup.js' || path==='/public-inventory.js' || path==='/showroom.css' || path==='/style.css' || path==='/theme.js' || path==='/portal.js' || path==='/super.js' || path==='/super.css') return asset(path);
   const raw=req.headers.get('cookie')?.match(/(?:^|;\s*)__Host-carflow=([a-f0-9]{64})(?:;|$)/)?.[1];
   const seller=raw && await db.prepare('SELECT p.id,p.name,p.temporary,p.verifier,a.token AS session,p.store_id,p.role FROM active_login_sessions a JOIN salespeople p ON p.id=a.user_id WHERE a.token=? AND a.expires>?').bind(await digest(raw),Date.now()).first();
   const ownerAdmin=superAdmin || seller?.role==='store_admin';

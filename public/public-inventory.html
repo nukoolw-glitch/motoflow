@@ -1,33 +1,54 @@
 <!doctype html>
 <html lang="th">
+<head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>คลังรถ | MotoFlow</title>
 <link rel="icon" type="image/png" sizes="32x32" href="/app-icon-32.png?v=motoflow">
 <link rel="apple-touch-icon" href="/app-icon-192.png?v=motoflow">
-
-<script src="/theme.js"></script>
-<link rel="stylesheet" href="/style.css">
-<body class="portal public-catalogue-page">
-  <main class="public-catalogue-shell">
-    <header class="public-catalogue-top">
-      <div class="brand platform-brand"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">MotoFlow</span></div>
-      <div class="public-top-actions"><a class="quiet" id="storeLogin" href="#" target="_blank" rel="noopener"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/></svg><span>Login</span></a><div class="theme-switch" role="group" aria-label="ธีม"><button type="button" data-theme-choice="dark">Dark</button><button type="button" data-theme-choice="light">Light</button></div></div>
-    </header>
-    <section class="public-catalogue-heading">
-      <div><h1>รถในคลัง</h1></div>
-      <span id="carCount" class="public-car-count" aria-live="polite">— คัน</span>
-    </section>
-    <section class="public-catalogue-tools" aria-label="ค้นหาและกรองรถ">
-      <label><span>ค้นหารุ่นรถ</span><input id="carSearch" type="search" placeholder="Toyota Yaris, CF-001"></label>
-      <label><span>ค้นหาสีรถ</span><select id="carColorSearch"><option value="">ทุกสี</option></select></label>
-      <label class="public-status-filter"><span>สถานะ</span><select id="carStatus"><option value="">ทุกสถานะ</option><option value="available">พร้อมขาย</option><option value="reserved">จองแล้ว</option></select></label>
-      <label><span>เรียงตามราคา</span><select id="carPriceSort"><option value="">ไม่เรียงราคา</option><option value="low-to-high">ถูกไปแพง</option><option value="high-to-low">แพงไปถูก</option></select></label>
-    </section>
-    <p id="publicNotice" role="status" class="muted"></p>
-    <section id="publicCars" class="catalogue public-catalogue" aria-live="polite">กำลังโหลดรถ…</section>
-    <footer class="public-catalogue-footer">ข้อมูลและสถานะรถอัปเดตจากร้านโดยตรง</footer>
-  </main>
-  <script type="module" src="/public-inventory.js"></script>
+<link rel="preload" as="image" href="/showroom.webp">
+<script src="/theme.js" data-default="light"></script>
+<link rel="stylesheet" href="/showroom.css">
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand platform-brand"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">MotoFlow</span></div>
+    <nav aria-label="เมนูหน้าร้าน">
+      <button id="home" aria-pressed="true"><i data-icon="home"></i><span>หน้าหลัก</span></button>
+      <button id="find" aria-label="ค้นหารถ"><i data-icon="search"></i></button>
+      <button id="saved" aria-pressed="false" aria-label="รถที่ถูกใจ"><i data-icon="heart"></i><span>รถที่ถูกใจ</span></button>
+      <a id="storeLogin" href="#" target="_blank" rel="noopener" aria-label="เข้าสู่ระบบ"><i data-icon="user"></i><span>เข้าสู่ระบบ</span></a>
+    </nav>
+    <div class="themes">
+      <button data-theme-choice="dark" aria-label="ใช้ธีมมืด"><i data-icon="moon"></i></button>
+      <button data-theme-choice="light" aria-label="ใช้ธีมสว่าง"><i data-icon="sun"></i></button>
+    </div>
+  </header>
+  <section class="hero">
+    <h1>ค้นหารถที่ใช่</h1>
+    <form role="search" id="searchForm">
+      <input id="carSearch" type="search" autocomplete="off" aria-label="ค้นหารถ" placeholder="ค้นหายี่ห้อ รุ่น หรือรหัสรถ">
+      <button aria-label="ค้นหา"><i data-icon="search"></i></button>
+    </form>
+  </section>
+  <div class="types" id="types" role="group" aria-label="ประเภทรถ"></div>
+  <section id="results" aria-labelledby="resultTitle">
+    <div class="tools">
+      <h2><span id="resultTitle">รถทั้งหมด</span> <small id="carCount" aria-live="polite">— คัน</small></h2>
+      <button id="filterButton" aria-expanded="false" aria-controls="filters"><i data-icon="filter"></i>ตัวกรอง</button>
+      <div id="filters">
+        <label><i data-icon="color"></i><select aria-label="ค้นหาสีรถ" id="carColorSearch"><option value="">ทุกสี</option></select></label>
+        <label><i data-icon="check"></i><select aria-label="สถานะ" id="carStatus"><option value="">ทุกสถานะ</option><option value="available">พร้อมขาย</option><option value="reserved">จองแล้ว</option></select></label>
+        <label><i data-icon="sort"></i><select aria-label="เรียงตามราคา" id="carPriceSort"><option value="">เรียงตามราคา</option><option value="low-to-high">ถูกไปแพง</option><option value="high-to-low">แพงไปถูก</option></select></label>
+        <button id="clear" hidden>ล้างตัวกรอง</button>
+      </div>
+    </div>
+    <p id="publicNotice" role="status"></p>
+    <div id="publicCars" aria-live="polite">กำลังโหลดรถ…</div>
+  </section>
+  <footer>ข้อมูลและสถานะรถอัปเดตจากร้านโดยตรง</footer>
+</main>
+<script type="module" src="/public-inventory.js"></script>
 </body>
 </html>

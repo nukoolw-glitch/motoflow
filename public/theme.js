@@ -8,9 +8,10 @@
     }
     document.dispatchEvent(new CustomEvent('card-themechange',{detail:{theme}}));
   }
+  const fallback = document.currentScript?.dataset.default || 'dark';
   let initial;
   try { initial = localStorage.getItem(key); } catch {}
-  apply(initial);
+  apply(initial || fallback);
   document.addEventListener('DOMContentLoaded', () => apply(document.documentElement.dataset.theme));
   document.addEventListener('click', event => {
     const button = event.target.closest('[data-theme-choice]');
@@ -20,6 +21,6 @@
     try { localStorage.setItem(key,value); } catch {}
   });
   window.addEventListener('storage', event => {
-    if (event.key === key) apply(event.newValue);
+    if (event.key === key) apply(event.newValue || fallback);
   });
 })();
