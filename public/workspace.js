@@ -1,5 +1,6 @@
 // Presentation helpers shared by the three authenticated workspaces.
 const paths={
+  search:'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0 M16 16l5 5',
   dashboard:'M3 10 12 3l9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z M9 17h6',
   crm:'M14 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M3 21a7 7 0 0 1 14 0M17 5a3 3 0 0 1 0 6m1 4q4 1 4 6',
   inventory:'M4 11l2-6h12l2 6 2 2v6h-3v-2H5v2H2v-6l2-2ZM4 11h16M6 14h2m8 0h2',

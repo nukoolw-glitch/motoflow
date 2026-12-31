@@ -407,10 +407,114 @@ function render() {
     }).catch(()=>{});
   }
 }
+function bannerSettings(){
+  return `<section class="panel banner-settings" aria-labelledby="bannerTitle">
+    <div class="banner-heading">
+      <div><h2 id="bannerTitle">แบนเนอร์หน้าร้าน</h2>
+      <p class="muted">รูปพื้นหลังของช่องค้นหาในหน้ารวมรถสำหรับลูกค้า ใช้ทั้งธีมสว่างและมืด</p></div>
+      <a href="/s/${encodeURIComponent(currentStoreId)}/inventory" target="_blank" rel="noopener">ดูหน้าร้าน</a>
+    </div>
+    <div class="banner-previews">
+      ${['คอมพิวเตอร์','มือถือ'].map((label,index)=>`<figure>
+        <div class="banner-sample ${index?'phone':'wide'}" aria-hidden="true">
+          <img alt=""><b>ค้นหารถที่ใช่</b>
+          <span>ค้นหายี่ห้อ รุ่น หรือรหัสรถ ${icon('search')}</span>
+        </div><figcaption>${label}</figcaption></figure>`).join('')}
+    </div>
+    <p id="bannerHint" class="muted">แนะนำภาพแนวนอน 1800 × 600 พิกเซล วางจุดเด่นไว้ทางขวาเพื่อให้เห็นบนมือถือ · JPG, PNG หรือ WebP ไม่เกิน 4 MB</p>
+    <div class="banner-controls">
+      <label class="quiet banner-picker">${icon('inventory')} เลือกรูปใหม่<input type="file" id="bannerFile" accept="image/jpeg,image/png,image/webp" aria-describedby="bannerHint"></label>
+      <button type="button" class="primary" id="saveBanner" disabled>บันทึกแบนเนอร์</button>
+      <button type="button" class="quiet" id="cancelBanner" hidden>ยกเลิก</button>
+      <button type="button" class="quiet" id="resetBanner">ใช้รูปเริ่มต้น</button>
+    </div>
+    <p role="status" id="bannerStatus"></p>
+  </section>`;
+}
+
+function bindBannerSettings(){
+  const panel=view.querySelector('.banner-settings');
+  const input=panel.querySelector('#bannerFile'),save=panel.querySelector('#saveBanner');
+  const reset=panel.querySelector('#resetBanner'),cancel=panel.querySelector('#cancelBanner');
+  const status=panel.querySelector('#bannerStatus');
+  let current=storeProfile.bannerUrl||'',pending=null;
+  function preview(url){
+    panel.querySelectorAll('.banner-sample img').forEach(image=>{
+      image.onerror=()=>{image.onerror=null;image.src='/showroom.webp';};
+      image.src=url||'/showroom.webp';
+    });
+  }
+  function controls(busy=false){
+    input.disabled=busy;
+    save.disabled=busy||!pending;
+    cancel.hidden=!pending;
+    cancel.disabled=busy;
+    reset.hidden=!current||!!pending;
+    reset.disabled=busy;
+  }
+  function showSaved(message){
+    pending=null;
+    input.value='';
+    preview(current);
+    controls();
+    status.textContent=message;
+  }
+  showSaved(current?'กำลังใช้รูปของร้าน':'กำลังใช้รูปเริ่มต้น');
+  cancel.onclick=()=>showSaved('ยกเลิกการเปลี่ยนรูปแล้ว');
+  input.onchange=async()=>{
+    const file=input.files[0];
+    if(!file)return;
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type)||!file.size||file.size>4*1024*1024){
+      showSaved('กรุณาเลือกภาพ JPG, PNG หรือ WebP ไม่เกิน 4 MB');
+      return;
+    }
+    controls(true);
+    status.textContent='กำลังตรวจสอบรูป…';
+    try{
+      const reader=new FileReader();
+      const url=await new Promise((resolve,reject)=>{
+        reader.onload=()=>resolve(reader.result);
+        reader.onerror=reject;
+        reader.readAsDataURL(file);
+      });
+      const image=new Image();
+      image.src=url;
+      await image.decode();
+      pending=file;
+      preview(url);
+      status.textContent=`ตัวอย่าง ${file.name} · รูปจะเปลี่ยนเมื่อกด “บันทึกแบนเนอร์”`;
+    }catch{showSaved('เปิดรูปไม่ได้ กรุณาเลือกไฟล์ภาพใหม่');}
+    finally{controls();}
+  };
+  async function persist(remove){
+    if(!remove&&!pending)return;
+    if(remove&&!confirm('กลับไปใช้แบนเนอร์เริ่มต้นของ MotoFlow ในหน้าร้านนี้หรือไม่?'))return;
+    const data=new FormData();
+    data.set('storeId',currentStoreId);
+    data.set('previous',current);
+    if(remove)data.set('action','reset');
+    else data.set('banner',pending);
+    controls(true);
+    status.textContent='กำลังบันทึก…';
+    try{
+      const response=await fetch('/api/store-banner',{method:'POST',body:data});
+      const result=await response.json();
+      if(!response.ok)throw Error(result.error||'บันทึกแบนเนอร์ไม่สำเร็จ');
+      storeProfile.bannerUrl=current=result.bannerUrl;
+      showSaved(remove?'กลับไปใช้รูปเริ่มต้นแล้ว':'บันทึกแบนเนอร์หน้าร้านแล้ว');
+    }catch(error){status.textContent=error.message||'บันทึกไม่สำเร็จ กรุณาลองอีกครั้ง';}
+    finally{controls();}
+  }
+  save.onclick=()=>persist(false);
+  reset.onclick=()=>persist(true);
+}
+
+
 async function renderStoreSettings(){
   try{const response=await fetch('/api/store-settings');if(response.ok){const settings=await response.json();storeProfile={...storeProfile,...settings};}}catch{}
   const logoField=(theme,title,url,previewClass)=>`<section class="theme-logo-card ${previewClass}" data-logo-card="${theme}"><div class="theme-logo-heading"><div><h2>โลโก้ ${title}</h2><p class="muted">ใช้กับธีม ${title} เท่านั้น</p></div><button type="button" class="quiet danger" data-delete-logo="${theme}">ลบโลโก้</button></div><label>ลิงก์โลโก้ (HTTPS)<input name="logo${title}Url" type="text" maxlength="2000" placeholder="https://…" value="${esc(url)}"></label><label>เลือกไฟล์เพื่ออัปโหลดทันที<input name="logo${title}File" type="file" accept="image/png,image/jpeg,image/webp"></label><p class="logo-upload-status" data-upload-status="${theme}" role="status">PNG, JPG หรือ WebP · ไม่เกิน 4 MB</p><div class="theme-logo-preview" data-logo-preview="${theme}">${url?`<img src="${esc(url)}" alt="ตัวอย่างโลโก้ธีม ${title}">`:'<span>ยังไม่ได้ตั้งโลโก้ · ใช้รูปแบบเริ่มต้น</span>'}</div></section>`;
-  view.innerHTML=`<header class="heading"><div><h1>ตั้งค่าร้าน</h1><p class="muted">ข้อมูลติดต่อ โลโก้ร้าน และการแจ้งเตือนบนมือถือ</p></div></header><section class="panel"><form id="storeSettings" class="store-settings-form"><label class="store-header-field">ข้อความส่วนหัว<input name="headerText" maxlength="60" placeholder="ชื่อร้าน หรือข้อความส่วนหัว" value="${esc(storeProfile.headerText)}"></label><label class="store-header-field">เบอร์มือถือของร้าน<input name="mobilePhone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="0812345678" value="${esc(storeProfile.mobilePhone||'')}"><small class="muted">เบอร์ติดต่อร้าน · เปิดรับแจ้งเตือนบนมือถือได้ในส่วนด้านล่าง</small></label><label class="store-header-field">ลิงก์ LINE<input name="lineUrl" type="url" maxlength="2000" placeholder="https://lin.ee/…" value="${esc(storeProfile.lineUrl||'')}"><small class="muted">ใช้ลิงก์ https://lin.ee/… หรือ https://line.me/… · เว้นว่างเพื่อซ่อนปุ่ม LINE ในรายละเอียดรถ</small></label><div class="theme-logo-grid">${logoField('light','Light',storeProfile.logoLightUrl,'light-preview')}${logoField('dark','Dark',storeProfile.logoDarkUrl,'dark-preview')}</div><p class="muted">ไฟล์ JPG, PNG หรือ WebP ขนาดไม่เกิน 4 MB ต่อภาพ · ชื่อร้าน: ${esc(storeProfile.storeName||'')}</p><button class="primary" type="submit">บันทึกการตั้งค่า</button><p id="settingsMessage" role="status"></p></form></section>${storeOwnerAdmin?'<section class="panel backup-settings"><h2>สำรองข้อมูลร้าน</h2><p>ดาวน์โหลด ZIP ที่รวมข้อมูลรถ ลูกค้า ดีล ประวัติ รูป/เอกสาร และซอร์สโค้ดของเว็บชุดนี้ เมื่อจำเป็นต้องกู้คืน ให้นำไฟล์นี้ส่งกลับมาให้ผู้ดูแลระบบ</p><p class="muted">ไฟล์มีข้อมูลลูกค้าและข้อมูลภายในร้าน ให้เก็บไว้ในที่ส่วนตัวและสำรองเป็นระยะ</p><div class="backup-actions"><button type="button" class="primary" id="downloadBackup">ดาวน์โหลดไฟล์สำรอง</button><span id="backupStatus" role="status"></span></div></section>':''}<section class="panel notification-settings" id="notificationSettings"></section>`;
+  view.innerHTML=`<header class="heading"><div><h1>ตั้งค่าร้าน</h1><p class="muted">แบนเนอร์ ข้อมูลติดต่อ โลโก้ร้าน และการแจ้งเตือนบนมือถือ</p></div></header>${bannerSettings()}<section class="panel"><form id="storeSettings" class="store-settings-form"><label class="store-header-field">ข้อความส่วนหัว<input name="headerText" maxlength="60" placeholder="ชื่อร้าน หรือข้อความส่วนหัว" value="${esc(storeProfile.headerText)}"></label><label class="store-header-field">เบอร์มือถือของร้าน<input name="mobilePhone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="0812345678" value="${esc(storeProfile.mobilePhone||'')}"><small class="muted">เบอร์ติดต่อร้าน · เปิดรับแจ้งเตือนบนมือถือได้ในส่วนด้านล่าง</small></label><label class="store-header-field">ลิงก์ LINE<input name="lineUrl" type="url" maxlength="2000" placeholder="https://lin.ee/…" value="${esc(storeProfile.lineUrl||'')}"><small class="muted">ใช้ลิงก์ https://lin.ee/… หรือ https://line.me/… · เว้นว่างเพื่อซ่อนปุ่ม LINE ในรายละเอียดรถ</small></label><div class="theme-logo-grid">${logoField('light','Light',storeProfile.logoLightUrl,'light-preview')}${logoField('dark','Dark',storeProfile.logoDarkUrl,'dark-preview')}</div><p class="muted">ไฟล์ JPG, PNG หรือ WebP ขนาดไม่เกิน 4 MB ต่อภาพ · ชื่อร้าน: ${esc(storeProfile.storeName||'')}</p><button class="primary" type="submit">บันทึกการตั้งค่า</button><p id="settingsMessage" role="status"></p></form></section>${storeOwnerAdmin?'<section class="panel backup-settings"><h2>สำรองข้อมูลร้าน</h2><p>ดาวน์โหลด ZIP ที่รวมข้อมูลรถ ลูกค้า ดีล ประวัติ รูป/เอกสาร และซอร์สโค้ดของเว็บชุดนี้ เมื่อจำเป็นต้องกู้คืน ให้นำไฟล์นี้ส่งกลับมาให้ผู้ดูแลระบบ</p><p class="muted">ไฟล์มีข้อมูลลูกค้าและข้อมูลภายในร้าน ให้เก็บไว้ในที่ส่วนตัวและสำรองเป็นระยะ</p><div class="backup-actions"><button type="button" class="primary" id="downloadBackup">ดาวน์โหลดไฟล์สำรอง</button><span id="backupStatus" role="status"></span></div></section>':''}<section class="panel notification-settings" id="notificationSettings"></section>`;
+  bindBannerSettings();
   mountNotifications(view.querySelector('#notificationSettings'),currentStoreId);
   const backupButton=view.querySelector('#downloadBackup');
   if(backupButton)backupButton.onclick=async()=>{

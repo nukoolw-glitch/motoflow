@@ -290,3 +290,41 @@ body.admin-work>aside .brand-name{font-size:1rem;line-height:1.4}
   background-position:calc(100% - 18px) 51%,calc(100% - 13px) 51%;
   background-size:5px 5px;background-repeat:no-repeat
 }
+
+/* Banner previews match the crop and text placement on each screen. */
+.banner-settings{margin-bottom:20px}
+.banner-heading,.banner-controls{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.banner-heading{justify-content:space-between}
+.banner-heading h2,.banner-heading p{margin:0}
+.banner-heading a{font-weight:600}
+.banner-previews{display:grid;grid-template-columns:3.6fr 1.65fr;gap:18px;margin:20px 0 12px;align-items:center;max-width:970px}
+.banner-previews figure{margin:0;min-width:0;container-type:inline-size}
+.banner-previews figcaption{margin-top:7px;text-align:center;color:var(--soft);font-size:.875rem}
+.banner-sample{
+  display:flex;flex-direction:column;position:relative;isolation:isolate;overflow:hidden;
+  border-radius:15px;color:#10131a;background:#d5e3f1;justify-content:center;
+  aspect-ratio:3.6;padding:0 5%;gap:1.8cqw;line-height:1.35
+}
+.banner-sample img,.banner-sample:before{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 55%;z-index:-2}
+.banner-sample:before{content:'';z-index:-1;background:linear-gradient(90deg,#f0f5fbf5,#eff5fbe6 25%,transparent 59%)}
+.banner-sample b{font-size:4.9cqw;letter-spacing:-.04em}
+.banner-sample span{display:flex;align-items:center;justify-content:space-between;width:41%;background:white;color:#596371;font-size:1.65cqw;padding:.65cqw .65cqw .65cqw 1.5cqw;border-radius:1.6cqw}
+.banner-sample .work-icon{color:#10131a;background:var(--gold);width:4cqw;height:4cqw;padding:.85cqw;border-radius:1cqw}
+.banner-sample.phone{aspect-ratio:1.45;padding:4.5% 5% 3%;justify-content:space-between}
+.banner-sample.phone img,.banner-sample.phone:before{height:85%;object-position:right center}
+.banner-sample.phone:before{background:linear-gradient(165deg,#f6fafff7,#f6faffdc 18%,transparent 54%)}
+.banner-sample.phone b{font-size:8cqw}
+.banner-sample.phone span{font-size:4cqw;border-radius:4cqw;width:100%;padding:1.5cqw 1.5cqw 1.5cqw 4cqw}
+.banner-sample.phone .work-icon{width:11cqw;height:11cqw;border-radius:3cqw;padding:2.5cqw}
+.banner-controls .banner-picker{display:inline-flex;align-items:center;justify-content:center;gap:9px;cursor:pointer;position:relative;overflow:hidden;padding:8px 18px}
+.banner-picker input{opacity:0;cursor:pointer;position:absolute;inset:0;width:100%;height:100%}
+.banner-picker:focus-within{outline:3px solid #568fe6;outline-offset:3px}
+.banner-picker:has(:disabled){opacity:.55}
+.banner-controls [hidden]{display:none!important}
+#bannerHint,#bannerStatus{font-size:.9375rem;overflow-wrap:anywhere}
+#bannerStatus{margin:12px 0 0}
+@media(max-width:840px){
+  .banner-previews{grid-template-columns:1fr}
+  .banner-previews figure:nth-child(2){width:min(275px,85%);justify-self:center}
+  .banner-controls>*{flex:1 1 auto}
+}

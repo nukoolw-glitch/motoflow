@@ -5,6 +5,15 @@ const route=location.pathname.match(/^\/s\/([^/]+)\/inventory\/?$/);
 const storeId=route?decodeURIComponent(route[1]):'';
 const root=document.querySelector('#publicCars'),notice=document.querySelector('#publicNotice');
 const benefitLabels={warranty_center:'วารันตีศูนย์คงเหลือ',insurance_class1:'ประกันภัยชั้น 1 คงเหลือ',maintenance_package:'แพ็กเกจเช็กระยะ/บำรุงรักษาคงเหลือ',roadside_assistance:'บริการช่วยเหลือฉุกเฉินคงเหลือ',tax_valid:'ภาษีรถยนต์ยังไม่หมดอายุ',compulsory_insurance:'พ.ร.บ. ยังไม่หมดอายุ',spare_key:'มีกุญแจสำรอง',service_history:'มีประวัติเข้าศูนย์/ใบเสร็จ',owners_manual:'มีคู่มือ/สมุดประจำรถ',original_accessories:'อุปกรณ์เดิมติดรถครบ'};
+const banner=document.querySelector('.store-banner');
+if(banner){
+  const fallback=()=>{
+    banner.closest('.hero')?.classList.remove('custom-banner');
+    banner.remove();
+  };
+  banner.addEventListener('error',fallback,{once:true});
+  if(banner.complete&&!banner.naturalWidth)fallback();
+}
 let cars=[];
 
 const $=selector=>document.querySelector(selector);

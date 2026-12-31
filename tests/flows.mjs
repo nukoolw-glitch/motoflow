@@ -74,7 +74,52 @@ assert.equal(banner.headers.get('content-type'),'image/webp');
 assert.deepEqual(Buffer.from(await banner.arrayBuffer()),readFileSync('public/showroom.webp'));
 await query('/api/team',admin);
 await query('/api/store-settings',admin,{lineUrl:'https://lin.ee/test',headerText:'ทดสอบ'});
-await query('/api/store-brand?storeId='+storeId);
+const bannerApi='/api/store-banner',shopPage='/s/'+storeId+'/inventory';
+const currentBanner=async()=> (await get('/api/store-brand?storeId='+storeId)).bannerUrl;
+const changeBanner=(previous='',bytes=photo,type='image/png')=>{
+ const data=new FormData();
+ data.set('storeId',storeId);data.set('previous',previous);
+ if(bytes)data.set('banner',new File([bytes],'banner',{type}));
+ else data.set('action','reset');
+ return data;
+};
+assert.equal(await currentBanner(),'');
+await query(bannerApi,{},changeBanner(),401);
+for(const actor of [sales,other.admin,owner]){
+ await query(bannerApi,actor,changeBanner(),403);
+ await query(bannerApi,actor,changeBanner('',null),403);
+}
+await query(bannerApi,admin,changeBanner('',Buffer.alloc(30)),400);
+await query(bannerApi,admin,changeBanner('',photo,'image/jpeg'),400);
+await query(bannerApi,admin,changeBanner('',Buffer.alloc(4194305)),400);
+await query(bannerApi,admin,changeBanner(),503,{...env,BUCKET:null});
+const firstImage=(await get(bannerApi,admin,changeBanner())).bannerUrl;
+assert.ok(firstImage.startsWith('/media/store-brand/'+storeId+'/banner/'));
+assert.equal(await currentBanner(),firstImage);
+assert.equal((await get('/api/store-settings',admin)).bannerUrl,firstImage);
+assert.equal((await get('/api/store-settings',other.admin)).bannerUrl,'');
+assert.equal((await get('/api/store-brand?storeId='+other.storeId)).bannerUrl,'');
+assert.equal((await (await query('/s/'+other.storeId+'/inventory')).text()).includes(firstImage),false);
+assert.equal((await (await query('/s/'+storeId)).text()).includes(firstImage),false);
+assert.deepEqual(Buffer.from(await (await query(firstImage)).arrayBuffer()),photo);
+await query(bannerApi,admin,changeBanner(),409);
+const replacement=await get(bannerApi,admin,changeBanner(firstImage,readFileSync('public/showroom.webp'),'image/webp'));
+assert.notEqual(firstImage,replacement.bannerUrl);
+await query(firstImage,{},undefined,404);
+await query(bannerApi,admin,changeBanner(replacement.bannerUrl,null));
+await query(replacement.bannerUrl,{},undefined,404);
+assert.equal(await currentBanner(),'');
+assert.equal(await (await query(shopPage)).text(),readFileSync('public/public-inventory.html','utf8'));
+const savedBanner=(await get(bannerApi,admin,changeBanner())).bannerUrl;
+const customHtml=await (await query(shopPage)).text();
+assert.ok(customHtml.includes('class="store-banner" src="'+savedBanner+'"'));
+assert.ok(customHtml.includes('href="'+savedBanner+'"'));
+assert.ok(customHtml.includes('id="carSearch"'));
+await query('/api/store-settings',admin,{lineUrl:'https://lin.ee/test',headerText:'ทดสอบ'});
+assert.equal(await currentBanner(),savedBanner);
+console.log('PASS banner upload, validation, isolation, permissions, stale edit, replace, reset, public markup');
+
+
 await query('/api/store-logo',admin,upload({theme:'light'},'logo'),201);
 await query('/api/store-logo-delete',admin,{theme:'light'});
 await query('/api/store-logo',admin,upload({theme:'dark'},'logo'),201);
@@ -113,7 +158,8 @@ console.log('PASS inventory, CRM, reservations, sales, history, reporting');
 const secondary=await get('/api/backup',other.admin);
 const original=await get('/api/backup',admin);
 assert.equal(original.projectId,JSON.parse(readFileSync('.openai/hosting.json')).project_id);
-assert.equal(original.fileKeys.length,3);
+assert.equal(original.fileKeys.length,4);
+assert.ok(original.fileKeys.includes(savedBanner.slice(7)));
 assert.ok(original.fileKeys.every(key=>key.includes(storeId)));
 let archive;
 globalThis.document={createElement:()=>({click(){archive=resolveObjectURL(this.href)},remove(){}}),body:{append(){}}};
@@ -131,12 +177,19 @@ for (const role of [sales,admin,other.admin]) {
 }
 await query('/api/backup/restore',owner,{...prepare,confirmName:'incorrect'},400);
 await query('/api/backup/restore',owner,{...prepare,operation:'table',table:'inventory',rows:[{store_id:other.storeId}]},400);
+const invalidBanner=structuredClone(prepare);
+invalidBanner.backup.tables.stores[0].banner_file='../other/image.png';
+await query('/api/backup/restore',owner,invalidBanner,400);
 const saved=new Map([...files].map(([key,obj])=>[key,obj.body]));
+sqlite.prepare('UPDATE stores SET banner_file=NULL WHERE id=?').run(storeId);
+assert.equal(await currentBanner(),'');
 for(const key of original.fileKeys)files.delete(key);
 globalThis.fetch=(path,options)=>query(path,owner,options.body instanceof FormData?options.body:JSON.parse(options.body));
 await assert.rejects(()=>restoreStoreBackup({...contents,confirmName:'wrong'}));
 const result=await restoreStoreBackup({...contents,confirmName:original.storeName});
-assert.equal(result.files,3);
+assert.equal(result.files,4);
+assert.equal(await currentBanner(),savedBanner);
+assert.deepEqual(Buffer.from(await (await query(savedBanner)).arrayBuffer()),photo);
 await query('/api/me',admin,undefined,401);
 const again=await login(creds),restored=await get('/api/backup',again);
 assert.deepEqual(restored.tables,original.tables);
@@ -176,3 +229,13 @@ const age=Function('return function stockDays'+ageSource)();
 for(const days of [0,30,31,60,61,90,91])assert.equal(age(new Date(Date.parse('2026-12-01')-days*86400000).toISOString().slice(0,10),'2026-12-01'),days);
 for(const input of [undefined,'','2026-02-30','2027-01-01'])assert.equal(age(input,'2026-12-01'),null);
 console.log('PASS trash, sale reversal, revenue, isolation, retention and aging');
+
+// Old backups do not have a banner column. Restoring one returns to the default.
+const oldArchive=structuredClone(contents.backup);
+delete oldArchive.tables.stores[0].banner_file;
+oldArchive.fileKeys=oldArchive.fileKeys.filter(k=>k!==savedBanner.slice(7));
+await restoreStoreBackup({backup:oldArchive,media:contents.media,confirmName:original.storeName});
+assert.equal(await currentBanner(),'');
+assert.equal(await (await query(shopPage)).text(),readFileSync('public/public-inventory.html','utf8'));
+assert.deepEqual((await get('/api/backup',other.admin)).tables,secondary.tables);
+console.log('PASS restore backup without banner and preserve other shops');

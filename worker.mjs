@@ -22,9 +22,9 @@ async function recordAudit(db,actor,action,entityType,entityId,summary,before=nu
 }
 const auditActor=(admin,seller)=>admin?{id:seller?.id||'admin',name:seller?.name||'แอดมิน',storeId:seller?.store_id||'legacy'}:{id:seller.id,name:seller.name,storeId:seller.store_id};
 const stockKey=(storeId,stockId)=>storeId==='legacy'?stockId:`${storeId}::${stockId}`;
-function asset(path) {
+function asset(path,render) {
   const item=assets[path];
-  return Array.isArray(item) ? new Response(item[1],{headers:{'Content-Type':item[0]+'; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}}) : new Response('Not found',{status:404});
+  return Array.isArray(item) ? new Response(render?render(item[1]):item[1],{headers:{'Content-Type':item[0]+'; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}}) : new Response('Not found',{status:404});
 }
 const legacyFolder = id => id.replace(/[^a-zA-Z0-9_-]/g,'_');
 const photoFolder = (store,id) => `car-photos/${encodeURIComponent(store)}/~by-id/${encodeURIComponent(id)}/`;
@@ -123,6 +123,48 @@ async function putStoreObject(env,storeId,key,file){
     await env.DB.prepare('DELETE FROM store_uploads WHERE object_key=?').bind(key).run();
   }
 }
+// Only a generated filename is persisted. The store always supplies its own prefix.
+const validBannerFile=name=>typeof name==='string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.(jpg|png|webp)$/.test(name);
+const bannerKey=(id,file)=>`store-brand/${id}/banner/${file}`;
+const bannerUrl=(id,file)=>validBannerFile(file)?'/media/'+bannerKey(encodeURIComponent(id),file):'';
+
+async function updateBanner(req,env,storeId){
+  if(!env.BUCKET)return json({error:'พื้นที่จัดเก็บภาพยังไม่พร้อม'},503);
+  const row=await env.DB.prepare('SELECT banner_file FROM stores WHERE id=? AND disabled=0').bind(storeId).first();
+  if(!row)return json({error:'ไม่พบร้านที่ใช้งานอยู่'},404);
+  let form;
+  try{form=await req.formData();}catch{return json({error:'อ่านข้อมูลภาพไม่สำเร็จ'},400);}
+  const reset=form.get('action')==='reset';
+  const file=form.get('banner');
+  if(form.has('storeId')&&form.get('storeId')!==storeId)return json({error:'ร้านไม่ตรงกับบัญชีที่เข้าสู่ระบบ'},403);
+  if(form.get('previous')!==bannerUrl(storeId,row.banner_file))return json({error:'รูปมีการเปลี่ยนแปลง กรุณาโหลดหน้าตั้งค่าใหม่'},409);
+  let next=null;
+  if(!reset){
+    if(!(file instanceof File)||file.size<16||file.size>4*1024*1024)return json({error:'เลือกภาพ JPG, PNG หรือ WebP ขนาดไม่เกิน 4 MB'},400);
+    const bytes=new Uint8Array(await file.slice(0,16).arrayBuffer());
+    const matches=(offset,...values)=>values.every((v,i)=>bytes[i+offset]===v);
+    const ext=file.type==='image/jpeg'&&matches(0,255,216,255)?'jpg':
+      file.type==='image/png'&&matches(0,137,80,78,71,13,10,26,10)&&matches(12,73,72,68,82)?'png':
+      file.type==='image/webp'&&matches(0,82,73,70,70)&&matches(8,87,69,66,80,86,80,56)?'webp':'';
+    if(!ext)return json({error:'ไฟล์ภาพไม่ถูกต้อง กรุณาเลือก JPG, PNG หรือ WebP'},400);
+    next=crypto.randomUUID()+'.'+ext;
+    await putStoreObject(env,storeId,bannerKey(storeId,next),file);
+  }
+  // Avoid overwriting a newer upload while the file was being transferred.
+  const updated=await env.DB.prepare('UPDATE stores SET banner_file=? WHERE id=? AND disabled=0 AND banner_file IS ?')
+    .bind(next,storeId,row.banner_file).run();
+  if(!updated.meta.changes){
+    if(next)await env.BUCKET.delete(bannerKey(storeId,next));
+    return json({error:'รูปมีการเปลี่ยนแปลง กรุณาโหลดหน้าตั้งค่าใหม่'},409);
+  }
+  if(validBannerFile(row.banner_file)){
+    try{await env.BUCKET.delete(bannerKey(storeId,row.banner_file));}
+    catch{console.warn('store_banner_cleanup_failed');}
+  }
+  return json({bannerUrl:bannerUrl(storeId,next)});
+}
+
+
 async function deleteStore(req,env,body){
   const db=env.DB, id=body.storeId;
   if(typeof id!=='string'||!id||typeof body.confirmName!=='string')return json({error:'กรุณาพิมพ์ชื่อร้านยืนยัน'},400);
@@ -288,6 +330,8 @@ async function handle(req,env,ctx) {
   const photoUpload=post && path==='/api/car-photos';
   const storeLogoUpload=post && path==='/api/store-logo';
   const backupFileUpload=post && path==='/api/backup/restore-file';
+  const storeBanner=post && path==='/api/store-banner';
+  const multipart=photoUpload || storeLogoUpload || backupFileUpload || storeBanner;
   const storeLogoDelete=post && path==='/api/store-logo-delete';
   const publicInventoryRoute=path.match(/^\/s\/([^/]+)\/inventory\/?$/);
   const storeRoute=path.match(/^\/s\/([^/]+)\/?$/);
@@ -298,9 +342,9 @@ async function handle(req,env,ctx) {
   if (!post && req.method!=='GET') return json({},405);
   const contentType=req.headers.get('content-type')||'';
   if (post && req.headers.get('origin')!==url.origin) return json({},403);
-  if (post && !photoUpload && !storeLogoUpload && !backupFileUpload && !contentType.startsWith('application/json')) return json({},403);
-  if ((photoUpload || storeLogoUpload || backupFileUpload) && !contentType.startsWith('multipart/form-data')) return json({},400);
-  const body=post && !photoUpload && !storeLogoUpload && !backupFileUpload ? await req.json().catch(()=>null) : {};
+  if (post && !multipart && !contentType.startsWith('application/json')) return json({},403);
+  if (multipart && !contentType.startsWith('multipart/form-data')) return json({},400);
+  const body=post && !multipart ? await req.json().catch(()=>null) : {};
   if (!body || typeof body!=='object') return json({},400);
   const username=String(body.username??'').trim().toLowerCase();
   if (post && path==='/api/login') {
@@ -346,9 +390,9 @@ async function handle(req,env,ctx) {
   if(!post && path==='/api/store-brand'){
     const storeId=String(url.searchParams.get('storeId')||'');
     if(!storeId)return json({error:'ไม่พบร้านนี้'},404);
-    const store=await db.prepare('SELECT id,name,logo_url,logo_light_url,logo_dark_url,header_text,line_url FROM stores WHERE id=? AND disabled=0').bind(storeId).first();
+    const store=await db.prepare('SELECT id,name,banner_file,logo_url,logo_light_url,logo_dark_url,header_text,line_url FROM stores WHERE id=? AND disabled=0').bind(storeId).first();
     if(!store)return json({error:'ไม่พบร้านนี้'},404);
-    return json({storeId:store.id,storeName:store.name,lineUrl:store.line_url||'',headerText:store.header_text||'',logoLightUrl:store.logo_light_url||store.logo_url||'',logoDarkUrl:store.logo_dark_url||store.logo_url||''});
+    return json({storeId:store.id,storeName:store.name,bannerUrl:bannerUrl(store.id,store.banner_file),lineUrl:store.line_url||'',headerText:store.header_text||'',logoLightUrl:store.logo_light_url||store.logo_url||'',logoDarkUrl:store.logo_dark_url||store.logo_url||''});
   }
   if(post && path==='/api/car-interest'){
     const {storeId,car,ref=''}=body;
@@ -402,9 +446,13 @@ async function handle(req,env,ctx) {
   const admin=ownerAdmin || seller?.role==='store_manager';
   const storeId=seller?.store_id||null;
   if(publicInventoryRoute){
-    const shop=await db.prepare('SELECT id FROM stores WHERE id=? AND disabled=0').bind(requestedStoreId).first();
+    const shop=await db.prepare('SELECT id,banner_file FROM stores WHERE id=? AND disabled=0').bind(requestedStoreId).first();
     if(!shop)return new Response('ไม่พบลิงก์คลังรถนี้',{status:404});
-    return asset('/public-inventory.html');
+    const src=bannerUrl(shop.id,shop.banner_file);
+    if(!src)return asset('/public-inventory.html');
+    return asset('/public-inventory.html',html=>html
+      .replace('href="/showroom.webp"',`href="${src}"`)
+      .replace('<section class="hero">',`<section class="hero custom-banner"><img class="store-banner" src="${src}" fetchpriority="high" alt="">`));
   }
   if(storeRoute){
     const shop=await db.prepare('SELECT id FROM stores WHERE id=? AND disabled=0').bind(requestedStoreId).first();
@@ -472,11 +520,12 @@ async function handle(req,env,ctx) {
     if(backup?.format!=='carflow-backup-v1'||typeof storeId!=='string'||store?.id!==storeId||typeof store?.name!=='string'||body.confirmName!==store.name)
       return json({error:'ไฟล์สำรองไม่ถูกต้อง หรือชื่อร้านที่ยืนยันไม่ตรง'},400);
     if(body.operation==='prepare'){
+      if(store.banner_file!=null&&!validBannerFile(store.banner_file))return json({error:'ชื่อไฟล์แบนเนอร์ไม่ถูกต้อง'},400);
       const deleted=await db.prepare('SELECT phase FROM store_deletions WHERE store_id=?').bind(storeId).first();
       if(deleted)return json({error:'ร้านนี้มีประวัติการลบถาวร ไม่สามารถกู้ด้วยรหัสร้านเดิมได้'},409);
-      await db.prepare(`INSERT INTO stores(id,name,logo_url,header_text,created_at,disabled,logo_light_url,logo_dark_url,mobile_phone,line_url,retention_days)
-        VALUES(?,?,?,?,?,0,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET retention_days=excluded.retention_days, name=excluded.name,logo_url=excluded.logo_url,header_text=excluded.header_text,created_at=excluded.created_at,disabled=0,logo_light_url=excluded.logo_light_url,logo_dark_url=excluded.logo_dark_url,mobile_phone=excluded.mobile_phone,line_url=excluded.line_url`)
-        .bind(storeId,store.name,store.logo_url||null,store.header_text||null,store.created_at||new Date().toISOString(),store.logo_light_url||null,store.logo_dark_url||null,store.mobile_phone||null,store.line_url||null,Number.isInteger(store.retention_days)&&store.retention_days>=1&&store.retention_days<=365?store.retention_days:30).run();
+      await db.prepare(`INSERT INTO stores(id,name,logo_url,header_text,created_at,disabled,logo_light_url,logo_dark_url,mobile_phone,line_url,retention_days,banner_file)
+        VALUES(?,?,?,?,?,0,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET banner_file=excluded.banner_file,retention_days=excluded.retention_days, name=excluded.name,logo_url=excluded.logo_url,header_text=excluded.header_text,created_at=excluded.created_at,disabled=0,logo_light_url=excluded.logo_light_url,logo_dark_url=excluded.logo_dark_url,mobile_phone=excluded.mobile_phone,line_url=excluded.line_url`)
+        .bind(storeId,store.name,store.logo_url||null,store.header_text||null,store.created_at||new Date().toISOString(),store.logo_light_url||null,store.logo_dark_url||null,store.mobile_phone||null,store.line_url||null,Number.isInteger(store.retention_days)&&store.retention_days>=1&&store.retention_days<=365?store.retention_days:30,store.banner_file??null).run();
       const deletes=[
         db.prepare('DELETE FROM purge_file_manifest WHERE stock_id IN (SELECT id FROM inventory WHERE store_id=?)').bind(storeId),
         db.prepare("DELETE FROM login_limits WHERE id IN (SELECT 'name:'||username FROM salespeople WHERE store_id=? AND username IS NOT NULL)").bind(storeId),
@@ -525,6 +574,10 @@ async function handle(req,env,ctx) {
   if(path.startsWith('/api/push-')){
     if(!admin)return json({},403);
     return pushAPI(path,post,body,env,seller);
+  }
+  if(storeBanner){
+    if(!admin)return json({},403);
+    return updateBanner(req,env,storeId);
   }
   if(storeLogoUpload){
     if(!admin)return json({},403);
@@ -645,8 +698,8 @@ async function handle(req,env,ctx) {
     if(!admin)return json({},403);
     if(!post){
       await db.prepare('UPDATE stores SET logo_light_url=coalesce(logo_light_url,logo_url),logo_dark_url=coalesce(logo_dark_url,logo_url),logo_url=NULL WHERE id=? AND logo_url IS NOT NULL').bind(storeId).run();
-      const settings=await db.prepare('SELECT name,logo_light_url,logo_dark_url,header_text,mobile_phone,line_url FROM stores WHERE id=?').bind(storeId).first();
-      return json({name:settings?.name||'',logoLightUrl:settings?.logo_light_url||'',logoDarkUrl:settings?.logo_dark_url||'',headerText:settings?.header_text||'',mobilePhone:settings?.mobile_phone||'',lineUrl:settings?.line_url||''});
+      const settings=await db.prepare('SELECT name,banner_file,logo_light_url,logo_dark_url,header_text,mobile_phone,line_url FROM stores WHERE id=?').bind(storeId).first();
+      return json({bannerUrl:bannerUrl(storeId,settings?.banner_file),name:settings?.name||'',logoLightUrl:settings?.logo_light_url||'',logoDarkUrl:settings?.logo_dark_url||'',headerText:settings?.header_text||'',mobilePhone:settings?.mobile_phone||'',lineUrl:settings?.line_url||''});
     }
     const logoLightUrl=String(body.logoLightUrl||'').trim(),logoDarkUrl=String(body.logoDarkUrl||'').trim(),headerText=String(body.headerText||'').trim();
     const lineUrl=body.lineUrl===undefined?undefined:String(body.lineUrl).trim();
